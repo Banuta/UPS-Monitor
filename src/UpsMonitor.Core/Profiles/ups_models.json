@@ -1,0 +1,64 @@
+{
+  // Catalogul de modele UPS cunoscute.
+  // Un fișier ups_models.json în folderul de date (%ProgramData%\UpsMonitor) cu același format
+  // adaugă modele noi sau înlocuiește modelele de aici cu același "id".
+  //
+  // Potrivire: întâi VID:PID + "product", apoi VID:PID, apoi profilurile generice după "hidUsagePages".
+  // Drivere disponibile:
+  //   megatec-richcomm-hid  – Megatec prin punte Richcomm USB→UART (0925:1234, 0665:5161)
+  //   megatec-usb-string    – Megatec prin descriptori text USB (0001:0000 "MEC0003" și similare)
+  //   hid-power-device      – standardul USB HID Power Device (APC, Eaton, CyberPower, Tripp Lite…)
+  "version": 2,
+  "models": [
+    {
+      "id": "richcomm-megatec-650",
+      "displayName": "UPS 650 VA (Richcomm USB, Megatec)",
+      "driver": "megatec-richcomm-hid",
+      "usb": [
+        { "vid": "0665", "pid": "5161" },
+        { "vid": "0925", "pid": "1234" }
+      ],
+      "baudRate": 2400,
+      "pollIntervalMs": 1000,
+      "replyTimeoutMs": 3000,
+      "battery": { "nominalVoltage": 12.0 },
+      "loadMeasured": false,
+      "temperatureMeasured": false,
+      "notes": "Rating raportat: 220 V / 3 A / baterie 12 V / 50 Hz. Sarcina (0-1%) si temperatura (30.8 C) sunt fixe."
+    },
+    {
+      "id": "mec0003-megatec",
+      "displayName": "UPS MEC0003 (USB, Megatec)",
+      "driver": "megatec-usb-string",
+      "usb": [
+        { "vid": "0001", "pid": "0000", "product": "MEC0003" }
+      ],
+      "pollIntervalMs": 1000,
+      "replyTimeoutMs": 2000,
+      "battery": { "nominalVoltage": 12.0 },
+      "loadMeasured": true,
+      "temperatureMeasured": true,
+      "notes": "Tensiunea bateriei raportata pe celula (1.94 V). Primele 2 caractere din Q1 sunt suprascrise de cip. F nu raspunde corect; I = firmware V32."
+    },
+    {
+      "id": "generic-usb-string-megatec",
+      "displayName": "UPS USB Megatec (generic, 0001:0000)",
+      "driver": "megatec-usb-string",
+      "usb": [
+        { "vid": "0001", "pid": "0000" }
+      ],
+      "battery": { "nominalVoltage": 12.0 },
+      "notes": "Profil generic pentru cipurile 0001:0000 (krauler/fabula/hunnox/snr). Valorile nominale se citesc cu F daca UPS-ul raspunde."
+    },
+    {
+      "id": "generic-hid-power-device",
+      "displayName": "UPS HID Power Device (standard USB)",
+      "driver": "hid-power-device",
+      "hidUsagePages": [ 132, 133 ],
+      "pollIntervalMs": 2000,
+      "replyTimeoutMs": 2000,
+      "battery": { "nominalVoltage": 12.0 },
+      "notes": "APC, Eaton/MGE, CyberPower, Tripp Lite, Belkin, Vertiv, PowerCOM si altele. Procentul si autonomia sunt raportate de UPS."
+    }
+  ]
+}

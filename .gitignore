@@ -1,0 +1,11 @@
+﻿# build output
+bin/
+obj/
+*.user
+.vs/
+# third-party tools kept locally, not versioned
+zadig/
+# runtime logs
+*.log
+!docs/evidence/*.log
+TestResults/
