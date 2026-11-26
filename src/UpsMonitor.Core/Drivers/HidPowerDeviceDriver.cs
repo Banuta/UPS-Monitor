@@ -89,12 +89,13 @@ public sealed class HidPowerDeviceDriver : IUpsDriver
         return (UpsReading?)new UpsReading
         {
             Time = DateTimeOffset.Now,
-            InputVoltage = Scale(v, "in.voltage", Quantity.LineVoltage) ?? 0,
-            OutputVoltage = Scale(v, "out.voltage", Quantity.LineVoltage) ?? 0,
-            Frequency = Scale(v, "in.frequency", Quantity.Frequency) ?? Scale(v, "out.frequency", Quantity.Frequency) ?? 0,
-            LoadPercent = (int)Math.Round(Scale(v, "load", Quantity.Percent) ?? 0),
-            BatteryVoltage = Scale(v, "bat.voltage", Quantity.BatteryVoltage) ?? 0,
-            Temperature = Scale(v, "temperature", Quantity.Temperature) ?? double.NaN,
+            // Only values the UPS actually exposes are filled; the rest stay null ("indisponibilă").
+            InputVoltage = Scale(v, "in.voltage", Quantity.LineVoltage),
+            OutputVoltage = Scale(v, "out.voltage", Quantity.LineVoltage),
+            Frequency = Scale(v, "in.frequency", Quantity.Frequency) ?? Scale(v, "out.frequency", Quantity.Frequency),
+            LoadPercent = Scale(v, "load", Quantity.Percent) is { } load ? (int)Math.Round(load) : null,
+            BatteryVoltage = Scale(v, "bat.voltage", Quantity.BatteryVoltage),
+            Temperature = Scale(v, "temperature", Quantity.Temperature),
             BatteryChargePercent = charge,
             RuntimeSeconds = v.TryGetValue("runtime", out var rt) ? (int)rt.Raw : null,
             OnBattery = onBattery,

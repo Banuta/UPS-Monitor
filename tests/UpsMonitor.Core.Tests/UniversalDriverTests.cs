@@ -39,18 +39,21 @@ public class UniversalDriverTests
     [Fact]
     public void StringTransportExposesOnlyReadOnlyQueries()
     {
-        Assert.Equal(["F", "I", "Q1"], StringDescriptorTransport.QueryIndex.Keys.Order());
-        // control indices from the vendor mapping (beeper 0x07, cancel 0x0A/0x0B, test 0x04/0x05, shutdown ≥ 0x10) are absent
-        Assert.DoesNotContain(StringDescriptorTransport.QueryIndex.Values, i => i is 0x04 or 0x05 or 0x07 or 0x0A or 0x0B or >= 0x10);
+        // BL = 0xF3 (battery %) and F4 = 0xF4 are read queries of the vendor table (upsSmartView, USB capture)
+        Assert.Equal(["BL", "F", "F4", "I", "Q1"], StringDescriptorTransport.QueryIndex.Keys.Order());
+        // control indices are absent: vendor table 0x04/0x05/0x06/0x07/0x0B/0x10/0x18, NUT cancel 0x0A, and the NUT
+        // shutdown formula (16·n or 16·n+8, i.e. multiples of 8 from 0x10). 0xF3 (BL) is a vendor READ query.
+        Assert.DoesNotContain(StringDescriptorTransport.QueryIndex.Values,
+            i => i is 0x04 or 0x05 or 0x06 or 0x07 or 0x0A or 0x0B or 0x10 or 0x18 || (i >= 0x10 && i % 8 == 0));
     }
 
     [Fact]
     public void CatalogPicksSpecificThenGenericProfiles()
     {
         var store = ProfileStore.Load();
-        Assert.Equal("mec0003-megatec", store.Find(Dev(0x0001, 0x0000, "MEC0003", page: 0x0086))!.Id);
+        Assert.Equal("mec0003-usb", store.Find(Dev(0x0001, 0x0000, "MEC0003", page: 0x0086))!.Id);
         Assert.Equal("generic-usb-string-megatec", store.Find(Dev(0x0001, 0x0000, "OTHER"))!.Id);
-        Assert.Equal("richcomm-megatec-650", store.Find(Dev(0x0665, 0x5161))!.Id);
+        Assert.Equal("richcomm-usb", store.Find(Dev(0x0665, 0x5161))!.Id);
         Assert.Equal("generic-hid-power-device", store.Find(Dev(0x051D, 0x0002, "Back-UPS", page: 0x0084))!.Id);
         Assert.Null(store.Find(Dev(0x046D, 0xC092, "G102", page: 0x0001)));
     }

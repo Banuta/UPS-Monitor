@@ -9,7 +9,7 @@ namespace UpsMonitor.Core.Ipc;
 
 /// <summary>
 /// Publishes the engine state to local clients (tray apps of any logged-on user) over a named pipe.
-/// Clients may only request the event list and cancel a pending shutdown.
+/// Clients may request the event list, cancel a pending shutdown, and send a UPS command the user confirmed.
 /// </summary>
 public sealed class PipeServer
 {
@@ -79,6 +79,18 @@ public sealed class PipeServer
                         {
                             case IpcMessage.Types.CancelShutdown:
                                 _engine.CancelShutdown();
+                                break;
+                            case IpcMessage.Types.Command when msg.UpsId is not null && msg.Command is { } command:
+                                // Confirmed by the user in the tray app; the engine journals it.
+                                var request = msg;
+                                _ = Task.Run(async () =>
+                                {
+                                    Model.UpsCommandResult result;
+                                    try { result = await _engine.ExecuteCommandAsync(request.UpsId!, command, cts.Token).ConfigureAwait(false); }
+                                    catch (OperationCanceledException) { return; }   // client disconnected
+                                    catch (Exception ex) { result = new Model.UpsCommandResult(false, ex.Message); }
+                                    outbox.Writer.TryWrite(new IpcMessage { Type = IpcMessage.Types.CommandResult, RequestId = request.RequestId, Result = result });
+                                }, CancellationToken.None);
                                 break;
                             case IpcMessage.Types.GetEvents:
                                 outbox.Writer.TryWrite(new IpcMessage { Type = IpcMessage.Types.Events, Events = _engine.RecentEvents(200).ToList() });

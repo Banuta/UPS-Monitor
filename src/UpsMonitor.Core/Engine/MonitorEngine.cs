@@ -9,6 +9,11 @@ namespace UpsMonitor.Core.Engine;
 /// <summary>
 /// Finds supported UPS devices, keeps one session per device, applies the shutdown policy,
 /// writes the journal and publishes snapshots. Hosted by the Windows service or, without the service, by the tray app.
+///
+/// Discovery: a full scan at start, then Windows plug-and-play notifications trigger an immediate re-scan when a
+/// USB HID device is plugged in or removed (with a slower periodic scan as a safety net). Unknown devices that may be
+/// a UPS are identified automatically (read-only queries); if that fails they are listed as unrecognized and a
+/// diagnostic report is saved. The application never needs to be rebuilt or reinstalled for a new device.
 /// </summary>
 public sealed class MonitorEngine : IAsyncDisposable
 {
@@ -16,22 +21,29 @@ public sealed class MonitorEngine : IAsyncDisposable
     private readonly DriverRegistry _drivers;
     private readonly IShutdownExecutor _executor;
     private readonly IEventJournal? _journal;
+    private readonly string? _diagnosticsDir;
     private readonly Func<IReadOnlyList<HidDeviceInfo>> _enumerate;
+    private readonly bool _useHotplug;
     private readonly Dictionary<string, UpsSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, UpsState> _states = new();
+    private readonly Dictionary<string, UnknownDevice> _unknown = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _reported = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _lastSample = new();
     private readonly HashSet<string> _ignoredPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _detecting = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> _detectFailedAt = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _wake = new(0, int.MaxValue);
     private readonly object _lock = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly ShutdownController _shutdown;
+    private HidHotplugWatcher? _watcher;
     private MonitorSettings _settings;
     private Task? _discovery;
     private Task? _policy;
 
     public MonitorEngine(ProfileStore profiles, DriverRegistry drivers, MonitorSettings settings,
-        IShutdownExecutor executor, IEventJournal? journal = null, Func<IReadOnlyList<HidDeviceInfo>>? enumerate = null)
+        IShutdownExecutor executor, IEventJournal? journal = null, Func<IReadOnlyList<HidDeviceInfo>>? enumerate = null,
+        string? diagnosticsDir = null, bool useHotplug = true)
     {
         _profiles = profiles;
         _drivers = drivers;
@@ -39,6 +51,8 @@ public sealed class MonitorEngine : IAsyncDisposable
         _executor = executor;
         _journal = journal;
         _enumerate = enumerate ?? HidEnumerator.Enumerate;
+        _diagnosticsDir = diagnosticsDir;
+        _useHotplug = useHotplug;
         _shutdown = new ShutdownController(settings.Shutdown);
     }
 
@@ -60,7 +74,9 @@ public sealed class MonitorEngine : IAsyncDisposable
                 {
                     Time = DateTimeOffset.Now,
                     Ups = _states.Values.OrderBy(s => s.DisplayName).ThenBy(s => s.Id).ToList(),
+                    UnknownDevices = _unknown.Values.OrderBy(u => u.Since).ToList(),
                     Shutdown = _shutdown.Info,
+                    HotplugActive = _watcher?.IsActive == true,
                 };
             }
         }
@@ -70,9 +86,17 @@ public sealed class MonitorEngine : IAsyncDisposable
 
     public void Start()
     {
+        if (_useHotplug && _watcher is null)
+        {
+            _watcher = new HidHotplugWatcher();
+            _watcher.Changed += OnHotplug;
+        }
         _discovery ??= Task.Run(() => DiscoveryLoopAsync(_cts.Token));
         _policy ??= Task.Run(() => PolicyLoopAsync(_cts.Token));
-        RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info, "Monitorizarea UPS a pornit."));
+        RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info,
+            _watcher?.IsActive == true
+                ? "Monitorizarea UPS a pornit (scanare inițială + detectare instantă la conectarea/deconectarea USB)."
+                : "Monitorizarea UPS a pornit (scanare periodică; notificările USB nu sunt disponibile)."));
     }
 
     public void UpdateSettings(MonitorSettings settings)
@@ -92,6 +116,39 @@ public sealed class MonitorEngine : IAsyncDisposable
         PublishSnapshot();
     }
 
+    /// <summary>Sends a state-changing command to one UPS (explicit, confirmed user action only).</summary>
+    public async Task<UpsCommandResult> ExecuteCommandAsync(string upsId, UpsCommand command, CancellationToken ct)
+    {
+        UpsSession? session;
+        lock (_lock) session = _sessions.Values.FirstOrDefault(s => string.Equals(s.Id, upsId, StringComparison.OrdinalIgnoreCase));
+        return session is null
+            ? new UpsCommandResult(false, "UPS-ul nu mai este conectat.")
+            : await session.ExecuteAsync(command, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Windows reported a HID interface arrival/removal: react immediately.</summary>
+    private void OnHotplug(bool arrival, string? path)
+    {
+        if (!arrival && path is not null)
+        {
+            UpsSession? session;
+            lock (_lock)
+            {
+                _sessions.TryGetValue(path, out session);
+                _unknown.Remove(path);
+                _detectFailedAt.Remove(path);
+                _ignoredPaths.Remove(path);
+            }
+            session?.NotifyRemoved();
+        }
+        _wake.Release();
+        if (arrival)
+        {
+            // Some devices are not openable for a moment after arrival: scan again shortly after.
+            _ = Task.Delay(1500).ContinueWith(_ => { try { _wake.Release(); } catch (ObjectDisposedException) { } });
+        }
+    }
+
     private async Task DiscoveryLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -104,8 +161,11 @@ public sealed class MonitorEngine : IAsyncDisposable
             {
                 RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info, $"Eroare la căutarea dispozitivelor: {ex.Message}"));
             }
-            try { await Task.Delay(_settings.DiscoveryIntervalMs, ct).ConfigureAwait(false); }
+            // With notifications the periodic scan is only a safety net.
+            var interval = _watcher?.IsActive == true ? Math.Max(15000, _settings.DiscoveryIntervalMs) : _settings.DiscoveryIntervalMs;
+            try { await _wake.WaitAsync(interval, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
+            while (_wake.CurrentCount > 0) _wake.Wait(0);   // coalesce bursts of notifications
         }
     }
 
@@ -115,6 +175,7 @@ public sealed class MonitorEngine : IAsyncDisposable
         var presentPaths = present.Select(p => p.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         List<UpsSession> ended;
+        var changed = false;
         lock (_lock)
         {
             ended = _sessions.Values.Where(s => s.Ended).ToList();
@@ -125,9 +186,16 @@ public sealed class MonitorEngine : IAsyncDisposable
                 _states.Remove(s.Id);
                 _lastSample.Remove(s.Id);
             }
+            foreach (var gone in _unknown.Keys.Where(p => !presentPaths.Contains(p)).ToList())
+            {
+                _unknown.Remove(gone);
+                changed = true;
+            }
+            foreach (var gone in _sessions.Values.Where(s => !presentPaths.Contains(s.Path)).ToList())
+                gone.NotifyRemoved();   // removal missed by notifications: the session ends on its own
         }
         foreach (var s in ended) await s.DisposeAsync().ConfigureAwait(false);
-        if (ended.Count > 0) PublishSnapshot();
+        if (ended.Count > 0 || changed) PublishSnapshot();
 
         foreach (var device in present)
         {
@@ -138,36 +206,51 @@ public sealed class MonitorEngine : IAsyncDisposable
             var profile = _profiles.Find(device);
             if (profile is null)
             {
-                StartAutoDetection(device);
+                HandleUnknown(device);
                 continue;
             }
             var factory = _drivers.Find(profile.Driver);
-            if (factory is null) continue;
+            if (factory is null)
+            {
+                MarkUnrecognized(device, [$"profilul {profile.Id} cere driverul '{profile.Driver}', care nu există în această versiune"]);
+                continue;
+            }
 
             var session = new UpsSession(device, profile, factory, _settings, OnSessionState, RaiseEvent,
-                path => _enumerate().Any(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase)));
+                path => _enumerate().Any(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase)),
+                rating => _profiles.FindVariant(device, profile.Driver, rating));
             lock (_lock)
             {
                 _sessions[device.Path] = session;
                 _states[session.Id] = session.State;
+                _unknown.Remove(device.Path);
             }
             session.Start();
+            PublishSnapshot();
         }
     }
 
     /// <summary>
-    /// An unknown device was plugged in: if it may be a UPS, try every protocol (read-only) in the background and,
-    /// on success, save a learned profile so the next discovery pass starts monitoring it. No manual setup needed.
+    /// A device without a profile: if it may be a UPS, identify it automatically (read-only queries) in the background.
+    /// On success a learned profile is saved and the next scan starts monitoring it; otherwise it is listed as
+    /// unrecognized with a diagnostic report. Devices that cannot be a UPS (mouse, keyboard…) are ignored.
     /// </summary>
-    private void StartAutoDetection(HidDeviceInfo device)
+    private void HandleUnknown(HidDeviceInfo device)
     {
-        if (!_settings.AutoDetectUnknownDevices || !AutoDetector.IsCandidate(device)) return;
+        if (!AutoDetector.IsCandidate(device)) return;
+        if (!_settings.AutoDetectUnknownDevices)
+        {
+            MarkUnrecognized(device, ["detectarea automată este dezactivată în setări"]);
+            return;
+        }
         lock (_lock)
         {
             if (_detecting.Contains(device.Path)) return;
             if (_detectFailedAt.TryGetValue(device.Path, out var failed) && DateTimeOffset.Now - failed < TimeSpan.FromMinutes(5)) return;
             _detecting.Add(device.Path);
+            if (!_unknown.ContainsKey(device.Path)) _unknown[device.Path] = ToUnknown(device, "identifying", [], null);
         }
+        PublishSnapshot();
         RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info,
             $"Dispozitiv nou {device.VidPid} \"{device.Product}\" – îl identific automat (doar interogări de citire)…"));
 
@@ -179,22 +262,26 @@ public sealed class MonitorEngine : IAsyncDisposable
                 if (result.Profile is not null)
                 {
                     _profiles.AddLearned(result.Profile);
+                    lock (_lock)
+                    {
+                        _detectFailedAt.Remove(device.Path);
+                        _unknown.Remove(device.Path);
+                    }
                     RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Connected,
-                        $"UPS nou detectat automat: {result.Profile.DisplayName} (driver {result.Profile.Driver}). Profil salvat."));
-                    lock (_lock) _detectFailedAt.Remove(device.Path);
+                        $"UPS nou detectat automat: {result.Profile.DisplayName} (driver {result.Profile.Driver}). Profil salvat – recunoscut parțial, model neconfirmat."));
+                    _wake.Release();   // start monitoring it right away
                 }
                 else
                 {
                     lock (_lock) _detectFailedAt[device.Path] = DateTimeOffset.Now;
-                    RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info,
-                        $"{device.VidPid} \"{device.Product}\" nu răspunde la protocoalele cunoscute ({string.Join("; ", result.Attempts)}). Reîncerc în 5 minute."));
+                    MarkUnrecognized(device, result.Attempts);
                 }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 lock (_lock) _detectFailedAt[device.Path] = DateTimeOffset.Now;
-                RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info, $"Eroare la detectarea automată: {ex.Message}"));
+                MarkUnrecognized(device, [$"eroare la detectare: {ex.Message}"]);
             }
             finally
             {
@@ -202,6 +289,43 @@ public sealed class MonitorEngine : IAsyncDisposable
             }
         });
     }
+
+    private void MarkUnrecognized(HidDeviceInfo device, IReadOnlyList<string> attempts)
+    {
+        bool firstTime;
+        lock (_lock) firstTime = _reported.Add(device.Path);
+
+        string? reportPath = null;
+        if (firstTime && _diagnosticsDir is not null)
+            reportPath = DiagnosticReport.Save(DiagnosticReport.Collect(device, attempts), _diagnosticsDir);
+
+        lock (_lock)
+        {
+            var previousReport = _unknown.TryGetValue(device.Path, out var prev) ? prev.ReportPath : null;
+            _unknown[device.Path] = ToUnknown(device, "unrecognized", attempts, reportPath ?? previousReport);
+        }
+        PublishSnapshot();
+        if (firstTime)
+        {
+            RaiseEvent(new UpsEvent(DateTimeOffset.Now, null, UpsEventKind.Info,
+                $"NERECUNOSCUT: {device.VidPid} \"{device.Product}\" – niciun protocol cunoscut nu răspunde ({string.Join("; ", attempts)})." +
+                (reportPath is null ? "" : $" Raport de diagnostic: {reportPath}")));
+        }
+    }
+
+    private static UnknownDevice ToUnknown(HidDeviceInfo d, string status, IReadOnlyList<string> attempts, string? report) => new()
+    {
+        Path = d.Path,
+        VidPid = d.VidPid,
+        Product = d.Product,
+        Manufacturer = d.Manufacturer,
+        SerialNumber = d.SerialNumber,
+        UsagePage = d.UsagePage,
+        InstanceId = d.InstanceId,
+        Status = status,
+        Attempts = attempts,
+        ReportPath = report,
+    };
 
     private async Task PolicyLoopAsync(CancellationToken ct)
     {
@@ -260,6 +384,7 @@ public sealed class MonitorEngine : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _watcher?.Dispose();
         _cts.Cancel();
         foreach (var t in new[] { _discovery, _policy })
         {
@@ -270,5 +395,6 @@ public sealed class MonitorEngine : IAsyncDisposable
         lock (_lock) sessions = _sessions.Values.ToList();
         foreach (var s in sessions) await s.DisposeAsync().ConfigureAwait(false);
         _cts.Dispose();
+        _wake.Dispose();
     }
 }

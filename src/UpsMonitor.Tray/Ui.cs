@@ -33,14 +33,16 @@ internal static class Ui
     {
         ConnectionState.Disconnected => (Gray, "UPS DECONECTAT", "Cablul USB al UPS-ului nu mai este detectat"),
         ConnectionState.Connecting when u.Reading is null => (Gray, "SE CONECTEAZĂ", "Pornesc comunicarea cu UPS-ul…"),
-        ConnectionState.NoResponse => (Gray, "UPS NU RĂSPUNDE", "Ultimele valori sunt mai vechi. Verifică cablul USB / alt port."),
+        ConnectionState.NoResponse => (Gray, "UPS NU TRIMITE DATE",
+            (u.LastError is { Length: > 0 } why ? char.ToUpper(why[0]) + why[1..] + ". " : "") +
+            (u.Reading is null ? "Nu există valori de afișat." : "Valorile afișate sunt ultimele primite.")),
         _ => u.Power switch
         {
             PowerState.Online => (Green, "ÎN PRIZĂ", "Alimentare normală de la rețea"),
             PowerState.OnBattery => (Orange, "PE BATERIE", "Curent picat – UPS-ul alimentează de pe acumulator"),
             PowerState.BatteryLow => (Red, "BATERIE DESCĂRCATĂ", "UPS-ul se va opri în curând – salvează lucrul"),
             PowerState.UpsFault => (Purple, "DEFECT UPS", "UPS-ul raportează o defecțiune"),
-            PowerState.UpsOff => (Gray, "UPS OPRIT", "Interfața USB răspunde, dar UPS-ul e oprit (baterie descărcată sau oprit din buton)"),
+            PowerState.UpsOff => (Gray, "UPS-UL NU TRIMITE DATE", "Interfața USB răspunde, dar primește doar zerouri de la UPS: UPS oprit sau legătura internă cu placa UPS-ului întreruptă"),
             _ => (Gray, "AȘTEPT DATE", "Interoghez UPS-ul…"),
         },
     };

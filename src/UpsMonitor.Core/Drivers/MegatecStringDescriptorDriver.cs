@@ -42,10 +42,86 @@ public sealed class MegatecStringDescriptorDriver : IUpsDriver
         return i < 0 ? null : MegatecParser.ParseF(text[i..]);
     }
 
+    public async Task<string?> ReadInfoAsync(CancellationToken ct)
+    {
+        var text = await Transport.QueryAsync("I", Timeout, ct).ConfigureAwait(false);
+        return ParseInfoReply(text);
+    }
+
+    private static string? ParseInfoReply(string? text)
+    {
+        var i = text?.IndexOf('#') ?? -1;
+        if (i < 0) return null;
+        var candidate = text![i..];
+        return MegatecParser.ParseF(candidate) is null && MegatecParser.ParseI(candidate)?.Firmware is not null ? candidate : null;
+    }
+
+    public string? LastProblem { get; private set; }
+
+    private int? _blCandidate;
+    private int? _blConfirmed;
+
+    /// <summary>
+    /// One polling cycle, exactly as the vendor service upsSmartServer does it (captured on the USB bus):
+    /// Q1 → I → F → BL → 0xF4, one request per second (the transport enforces the spacing). Sending only Q1/BL, or BL
+    /// with the wrong language id, left the chip returning a frozen Q1 buffer; with this cycle every Q1 was fresh.
+    /// </summary>
     public async Task<UpsReading?> ReadStatusAsync(CancellationToken ct)
     {
         var text = await Transport.QueryAsync("Q1", Timeout, ct).ConfigureAwait(false);
-        return text is null ? null : MegatecParser.ParseQ1Lenient(text);
+        await Transport.QueryAsync("I", Timeout, ct).ConfigureAwait(false);
+        await Transport.QueryAsync("F", Timeout, ct).ConfigureAwait(false);
+        var blText = await Transport.QueryAsync("BL", Timeout, ct).ConfigureAwait(false);
+        await Transport.QueryAsync("F4", Timeout, ct).ConfigureAwait(false);
+
+        if (blText is not null && !blText.Contains(StringDescriptorTransport.NoAck, StringComparison.OrdinalIgnoreCase)
+            && MegatecParser.ParseBL(blText) is { } bl)
+        {
+            // The first answer after (re)connecting can be stale ("BL000"): trust a value once seen twice in a row.
+            if (bl == _blCandidate) _blConfirmed = bl;
+            _blCandidate = bl;
+        }
+
+        if (text is null)
+        {
+            LastProblem = "interfața USB nu a răspuns la interogarea de stare";
+            return null;
+        }
+        if (text.Contains(StringDescriptorTransport.NoAck, StringComparison.OrdinalIgnoreCase))
+        {
+            LastProblem = "cipul USB raportează „UPS No Ack”: placa UPS-ului nu răspunde la interogarea de stare";
+            return null;
+        }
+        var reading = MegatecParser.ParseQ1Lenient(text);
+        if (reading is null)
+        {
+            LastProblem = $"răspuns incomplet de la cip (se reia la ciclul următor): {text}";
+            return null;
+        }
+        if (reading.IsAllZero)
+        {
+            // The chip answers zeros until it has data from the UPS board (right after connecting, or if the board is off).
+            LastProblem = "interfața USB trimite doar zerouri (nu are încă date de la placa UPS-ului)";
+            return null;
+        }
+        LastProblem = null;
+        return _blConfirmed is { } pct ? reading with { BatteryChargePercent = pct } : reading;
+    }
+
+    public IReadOnlyList<UpsCommand> SupportedCommands { get; } = [.. StringDescriptorTransport.ControlIndex.Keys];
+
+    public async Task<UpsCommandResult> SendCommandAsync(UpsCommand command, CancellationToken ct)
+    {
+        if (!StringDescriptorTransport.ControlIndex.ContainsKey(command))
+            return new UpsCommandResult(false, "Comanda nu este disponibilă pentru această interfață.");
+        var reply = await Transport.SendControlAsync(command, Timeout, ct).ConfigureAwait(false);
+        // Megatec control commands have no reply: the chip then answers with its generic text "UPS No Ack" even though
+        // the command was executed (verified: the 10 s test and maintenance started). Delivery is what we can confirm.
+        if (reply is null)
+            return new UpsCommandResult(false, "Interfața USB nu a răspuns – comanda probabil nu a ajuns la UPS.");
+        return new UpsCommandResult(true, reply.Contains(StringDescriptorTransport.NoAck, StringComparison.OrdinalIgnoreCase)
+            ? "Comandă trimisă și primită de interfața USB (UPS-ul nu trimite confirmare pentru comenzi; urmărește starea afișată)."
+            : $"Comandă trimisă (răspuns: {reply.Trim()}).");
     }
 
     private StringDescriptorTransport Transport => _transport ?? throw new InvalidOperationException("Driver not connected");

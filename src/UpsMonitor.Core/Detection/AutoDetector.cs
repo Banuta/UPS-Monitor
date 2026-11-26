@@ -66,7 +66,13 @@ public sealed partial class AutoDetector(DriverRegistry drivers)
                     reading = await driver.ReadStatusAsync(ct).ConfigureAwait(false);
                 if (reading is null)
                 {
-                    attempts.Add($"{driverId}: fără răspuns");
+                    if (driver.LastProblem is { } problem && problem.Contains("No Ack", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // The interface speaks this protocol and says the UPS board is not answering: protocol identified.
+                        attempts.Add($"{driverId}: interfața răspunde, dar {problem}");
+                        return new AutoDetectResult(d, BuildProfile(d, driverId, null, null, DateTimeOffset.Now), null, null, attempts);
+                    }
+                    attempts.Add($"{driverId}: fără răspuns{(driver.LastProblem is { } p2 ? $" ({p2})" : "")}");
                     continue;
                 }
                 UpsRating? rating = null;
@@ -105,13 +111,15 @@ public sealed partial class AutoDetector(DriverRegistry drivers)
             : DeviceScanner.UpsVendors.TryGetValue(d.VendorId, out var vendor) ? vendor
             : $"USB {d.VidPid}";
         var va = rating is { Voltage: > 0, Current: > 0 } f ? (int)(Math.Round(f.Voltage * f.Current / 50.0) * 50) : 0;
-        var allZero = reading is { InputVoltage: 0, OutputVoltage: 0, BatteryVoltage: 0, Frequency: 0 };
+        var allZero = reading?.IsAllZero == true;
         var slug = SlugRegex().Replace((d.Product ?? "").ToLowerInvariant(), "-").Trim('-');
 
         return new ModelProfile
         {
             Id = $"{ProfileStore.LearnedPrefix}{d.VendorId:x4}-{d.ProductId:x4}{(slug.Length > 0 ? "-" + slug : "")}",
             DisplayName = $"UPS {name}{(va > 0 ? $" {va} VA" : "")}",
+            // A learned profile identifies the interface chip; each UPS is still named from what it reports.
+            IsInterfaceProfile = true,
             Driver = driverId,
             Usb = [new UsbMatch { Vid = d.VendorId.ToString("X4"), Pid = d.ProductId.ToString("X4"), Product = string.IsNullOrWhiteSpace(d.Product) ? null : d.Product.Trim() }],
             PollIntervalMs = driverId == HidPowerDeviceDriver.Id ? 2000 : 1000,

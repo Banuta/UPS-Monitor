@@ -48,6 +48,23 @@ public sealed class PipeClient : IAsyncDisposable
 
     public Task RequestEventsAsync() => SendAsync(new IpcMessage { Type = IpcMessage.Types.GetEvents });
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<Model.UpsCommandResult>> _pending = new();
+
+    /// <summary>Asks the service to send a command the user confirmed; waits for its result.</summary>
+    public async Task<Model.UpsCommandResult> SendCommandAsync(string upsId, Model.UpsCommand command, TimeSpan timeout)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        var tcs = new TaskCompletionSource<Model.UpsCommandResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+        try
+        {
+            await SendAsync(new IpcMessage { Type = IpcMessage.Types.Command, UpsId = upsId, Command = command, RequestId = id }).ConfigureAwait(false);
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(timeout)).ConfigureAwait(false);
+            return done == tcs.Task ? tcs.Task.Result : new Model.UpsCommandResult(false, "Serviciul nu a răspuns la timp.");
+        }
+        finally { _pending.TryRemove(id, out _); }
+    }
+
     private async Task SendAsync(IpcMessage message)
     {
         await _writeLock.WaitAsync().ConfigureAwait(false);
@@ -81,6 +98,9 @@ public sealed class PipeClient : IAsyncDisposable
                         break;
                     case IpcMessage.Types.Events when msg.Events is not null:
                         EventsReceived?.Invoke(msg.Events);
+                        break;
+                    case IpcMessage.Types.CommandResult when msg.RequestId is not null && msg.Result is not null:
+                        if (_pending.TryGetValue(msg.RequestId, out var tcs)) tcs.TrySetResult(msg.Result);
                         break;
                 }
             }

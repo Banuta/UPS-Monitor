@@ -23,7 +23,7 @@ public class ProfileStoreTests
             {
               // company catalog
               "models": [
-                { "id": "richcomm-megatec-650", "displayName": "Renamed", "driver": "megatec-richcomm-hid",
+                { "id": "richcomm-usb", "displayName": "Renamed", "driver": "megatec-richcomm-hid",
                   "usb": [ { "vid": "0665", "pid": "5161" } ] },
                 { "id": "new-1000va", "displayName": "UPS 1000 VA", "driver": "megatec-richcomm-hid",
                   "usb": [ { "vid": "1234", "pid": "ABCD" } ], "battery": { "nominalVoltage": 24 } },

@@ -69,11 +69,30 @@ public sealed class ProfileStore
     {
         lock (_lock)
         {
-            var withProduct = _models.FirstOrDefault(m => m.Usb.Any(u => u.Product is not null && u.Matches(d)));
+            // Model variants (with a Rating) are chosen later, once the UPS reported its nominal values.
+            var candidates = _models.Where(m => m.Rating is null).ToList();
+            var withProduct = candidates.FirstOrDefault(m => m.Usb.Any(u => u.Product is not null && u.Matches(d)));
             if (withProduct is not null) return withProduct;
-            var byId = _models.FirstOrDefault(m => m.Usb.Any(u => u.Product is null && u.Matches(d)));
+            var byId = candidates.FirstOrDefault(m => m.Usb.Any(u => u.Product is null && u.Matches(d)));
             if (byId is not null) return byId;
-            return _models.FirstOrDefault(m => m.HidUsagePages.Contains(d.UsagePage));
+            return candidates.FirstOrDefault(m => m.HidUsagePages.Contains(d.UsagePage));
+        }
+    }
+
+    /// <summary>
+    /// The most specific model variant for this device and driver whose nominal values match what the UPS reported.
+    /// </summary>
+    public ModelProfile? FindVariant(Hid.HidDeviceInfo d, string driver, Model.UpsRating rating)
+    {
+        lock (_lock)
+        {
+            return _models
+                .Where(m => m.Rating is not null && string.Equals(m.Driver, driver, StringComparison.OrdinalIgnoreCase))
+                .Where(m => m.Usb.Count == 0 || m.Usb.Any(u => u.Matches(d)))
+                .Where(m => m.Rating!.Matches(rating))
+                .OrderByDescending(m => m.Rating!.Specificity)
+                .ThenByDescending(m => m.Usb.Count)
+                .FirstOrDefault();
         }
     }
 

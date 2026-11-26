@@ -84,6 +84,37 @@ internal static class Native
 
     [DllImport("hid.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.U1)]
+    public static extern bool HidD_GetSerialNumberString(SafeFileHandle device, byte[] buffer, int bufferLength);
+
+    // ---- Plug and Play notifications (cfgmgr32) ----
+    public const int CR_SUCCESS = 0;
+    public const int CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE = 0;
+    public const int CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL = 0;
+    public const int CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL = 1;
+
+    /// <summary>CM_NOTIFY_FILTER (416 bytes: 16-byte header + 400-byte union); only the DeviceInterface variant is used.</summary>
+    [StructLayout(LayoutKind.Sequential, Size = 416)]
+    public struct CM_NOTIFY_FILTER
+    {
+        public int cbSize;
+        public int Flags;
+        public int FilterType;
+        public int Reserved;
+        public Guid ClassGuid;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    public delegate int CM_NOTIFY_CALLBACK(IntPtr hNotify, IntPtr context, int action, IntPtr eventData, int eventDataSize);
+
+    [DllImport("cfgmgr32.dll")]
+    public static extern int CM_Register_Notification(ref CM_NOTIFY_FILTER filter, IntPtr context,
+        CM_NOTIFY_CALLBACK callback, out IntPtr notifyContext);
+
+    [DllImport("cfgmgr32.dll")]
+    public static extern int CM_Unregister_Notification(IntPtr notifyContext);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
     public static extern bool HidD_GetIndexedString(SafeFileHandle device, int stringIndex, byte[] buffer, int bufferLength);
 
     [DllImport("hid.dll", SetLastError = true)]

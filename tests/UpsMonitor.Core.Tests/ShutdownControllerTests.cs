@@ -125,6 +125,28 @@ public class ShutdownControllerTests
     }
 
     [Fact]
+    public void StaleOrFrozenOnBatteryDataNeverTurnsThePcOff()
+    {
+        var c = new ShutdownController(Policy(minutes: 5, warn: 0));
+        var frozen = Ups(PowerState.OnBattery, T0) with { Connection = ConnectionState.NoResponse };
+        var d = c.Evaluate([frozen], T0.AddMinutes(30));
+        Assert.False(c.Info.Pending);
+        Assert.False(d.ExecuteNow);
+    }
+
+    [Fact]
+    public void CountdownIsCancelledWhenDataBecomesStale()
+    {
+        var c = new ShutdownController(Policy(minutes: 1, warn: 60));
+        var ups = Ups(PowerState.OnBattery, T0);
+        c.Evaluate([ups], T0.AddMinutes(1));
+        Assert.True(c.Info.Pending);
+        var d = c.Evaluate([ups with { Connection = ConnectionState.NoResponse }], T0.AddMinutes(1).AddSeconds(10));
+        Assert.False(c.Info.Pending);
+        Assert.Contains(d.Events, e => e.Kind == UpsEventKind.ShutdownCancelled && e.Message.Contains("nu mai trimite date"));
+    }
+
+    [Fact]
     public void DisabledPolicyNeverSchedules()
     {
         var c = new ShutdownController(Policy(minutes: 1) with { Enabled = false });

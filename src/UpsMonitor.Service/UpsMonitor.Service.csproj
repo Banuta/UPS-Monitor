@@ -8,6 +8,7 @@
     <AssemblyName>UpsMonitor.Service</AssemblyName>
     <RootNamespace>UpsMonitor.Service</RootNamespace>
     <UserSecretsId>dotnet-UpsMonitor.Service</UserSecretsId>
+    <ApplicationIcon>..\UpsMonitor.Tray\app.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

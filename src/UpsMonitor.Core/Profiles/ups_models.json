@@ -1,18 +1,23 @@
 {
-  // Catalogul de modele UPS cunoscute.
-  // Un fișier ups_models.json în folderul de date (%ProgramData%\UpsMonitor) cu același format
-  // adaugă modele noi sau înlocuiește modelele de aici cu același "id".
+  // Catalogul de interfețe și modele UPS.
   //
-  // Potrivire: întâi VID:PID + "product", apoi VID:PID, apoi profilurile generice după "hidUsagePages".
-  // Drivere disponibile:
-  //   megatec-richcomm-hid  – Megatec prin punte Richcomm USB→UART (0925:1234, 0665:5161)
-  //   megatec-usb-string    – Megatec prin descriptori text USB (0001:0000 "MEC0003" și similare)
-  //   hid-power-device      – standardul USB HID Power Device (APC, Eaton, CyberPower, Tripp Lite…)
-  "version": 2,
+  // IMPORTANT: VID:PID identifică CIPUL USB, nu modelul de UPS. Zeci de modele diferite pot avea același cip
+  // (ex. Richcomm 0665:5161). De aceea:
+  //   - profilurile cu "isInterfaceProfile": true descriu doar interfața (cum se comunică); numele afișat se
+  //     construiește din ce raportează UPS-ul (VA din tensiune × curent nominal, tensiunea bateriei);
+  //   - modelele exacte se adaugă ca VARIANTE, cu "rating" (valorile nominale raportate de UPS prin comanda F);
+  //     o variantă se aplică doar după ce UPS-ul și-a raportat valorile nominale și ele se potrivesc.
+  //
+  // Un fișier ups_models.json în folderul de date (%ProgramData%\UpsMonitor) adaugă/înlocuiește intrări după "id".
+  // Drivere: megatec-richcomm-hid | megatec-usb-string | hid-power-device
+  "version": 3,
   "models": [
     {
-      "id": "richcomm-megatec-650",
-      "displayName": "UPS 650 VA (Richcomm USB, Megatec)",
+      "id": "richcomm-usb",
+      "isInterfaceProfile": true,
+      // Placa raportează aceleași valori nominale (220 V / 3 A / 12 V) la modele diferite (confirmat: 650 VA? și 1100 VA).
+      "ratingIsGeneric": true,
+      "displayName": "UPS cu interfață Richcomm USB",
       "driver": "megatec-richcomm-hid",
       "usb": [
         { "vid": "0665", "pid": "5161" },
@@ -22,13 +27,15 @@
       "pollIntervalMs": 1000,
       "replyTimeoutMs": 3000,
       "battery": { "nominalVoltage": 12.0 },
-      "loadMeasured": false,
-      "temperatureMeasured": false,
-      "notes": "Rating raportat: 220 V / 3 A / baterie 12 V / 50 Hz. Sarcina (0-1%) si temperatura (30.8 C) sunt fixe."
+      "notes": "Interfața folosită de PowerManager II. Starea (Q1) vine de la UPS; valorile nominale (F) sunt generice și NU identifică modelul – numele modelului se setează per dispozitiv (settings.json → devices)."
     },
     {
-      "id": "mec0003-megatec",
-      "displayName": "UPS MEC0003 (USB, Megatec)",
+      "id": "mec0003-usb",
+      "isInterfaceProfile": true,
+      // F raportează 230 V / 4 A / 24 V. Bateria (24 V) e corectă; curentul nu e confirmat față de puterea reală a
+      // modelului (la Richcomm nu corespundea), deci VA nu se deduce din el.
+      "ratingIsGeneric": true,
+      "displayName": "UPS cu interfață MEC0003",
       "driver": "megatec-usb-string",
       "usb": [
         { "vid": "0001", "pid": "0000", "product": "MEC0003" }
@@ -36,22 +43,26 @@
       "pollIntervalMs": 1000,
       "replyTimeoutMs": 2000,
       "battery": { "nominalVoltage": 12.0 },
-      "loadMeasured": true,
-      "temperatureMeasured": true,
-      "notes": "Tensiunea bateriei raportata pe celula (1.94 V). Primele 2 caractere din Q1 sunt suprascrise de cip. F nu raspunde corect; I = firmware V32."
+      // Siguranță: dacă datele totuși rămân neschimbate, sunt marcate „înghețate”.
+      "frozenAfterSeconds": 120,
+      "notes": "Interogat exact ca upsSmartServer (Q1, I, F, BL, F4 – câte o cerere pe secundă; BL/F4 cu langid 0x0408), Q1 vine proaspăt la fiecare ciclu. Procentul bateriei vine de la UPS (BL). Tensiunea bateriei e raportată pe celulă; tensiunea nominală (24 V) vine din F. Comenzi verificate: avertizor 0x07, test 10 s 0x04, anulare 0x0B."
     },
     {
       "id": "generic-usb-string-megatec",
-      "displayName": "UPS USB Megatec (generic, 0001:0000)",
+      "isInterfaceProfile": true,
+      "displayName": "UPS cu interfață USB Megatec (0001:0000)",
       "driver": "megatec-usb-string",
       "usb": [
         { "vid": "0001", "pid": "0000" }
       ],
+      "pollIntervalMs": 2000,
+      "replyTimeoutMs": 2000,
       "battery": { "nominalVoltage": 12.0 },
-      "notes": "Profil generic pentru cipurile 0001:0000 (krauler/fabula/hunnox/snr). Valorile nominale se citesc cu F daca UPS-ul raspunde."
+      "notes": "Cipurile 0001:0000 (krauler/fabula/hunnox/snr)."
     },
     {
       "id": "generic-hid-power-device",
+      "isInterfaceProfile": true,
       "displayName": "UPS HID Power Device (standard USB)",
       "driver": "hid-power-device",
       "hidUsagePages": [ 132, 133 ],
@@ -60,5 +71,16 @@
       "battery": { "nominalVoltage": 12.0 },
       "notes": "APC, Eaton/MGE, CyberPower, Tripp Lite, Belkin, Vertiv, PowerCOM si altele. Procentul si autonomia sunt raportate de UPS."
     }
+
+    // Exemplu de VARIANTĂ (model exact), de pus în catalogul firmei după confirmare pe hardware:
+    // {
+    //   "id": "firma-ups-650va",
+    //   "displayName": "UPS Model X 650 VA",
+    //   "driver": "megatec-richcomm-hid",
+    //   "usb": [ { "vid": "0665", "pid": "5161" }, { "vid": "0925", "pid": "1234" } ],
+    //   "rating": { "voltage": 220, "current": 3, "batteryVoltage": 12 },
+    //   "battery": { "nominalVoltage": 12 },
+    //   "loadMeasured": false, "temperatureMeasured": false
+    // }
   ]
 }

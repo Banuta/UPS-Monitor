@@ -18,6 +18,10 @@ public sealed record MonitorSnapshot
 {
     public DateTimeOffset Time { get; init; } = DateTimeOffset.Now;
     public IReadOnlyList<UpsState> Ups { get; init; } = [];
+    /// <summary>Possible UPS devices that are being identified or could not be recognized.</summary>
+    public IReadOnlyList<UnknownDevice> UnknownDevices { get; init; } = [];
+    /// <summary>True when USB plug/unplug notifications are active (otherwise only periodic scanning).</summary>
+    public bool HotplugActive { get; init; }
     public ShutdownInfo Shutdown { get; init; } = ShutdownInfo.None;
 }
 

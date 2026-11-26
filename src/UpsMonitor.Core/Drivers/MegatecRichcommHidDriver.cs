@@ -44,6 +44,9 @@ public sealed class MegatecRichcommHidDriver : IUpsDriver
     public Task<UpsReading?> ReadStatusAsync(CancellationToken ct) =>
         Client.QueryStatusAsync(ReplyTimeout, ct);
 
+    public Task<string?> ReadInfoAsync(CancellationToken ct) =>
+        Client.QueryInfoAsync(ReplyTimeout, ct);
+
     private MegatecClient Client => _client ?? throw new InvalidOperationException("Driver not connected");
 
     public async ValueTask DisposeAsync()

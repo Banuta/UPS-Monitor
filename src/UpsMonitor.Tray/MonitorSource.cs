@@ -2,6 +2,7 @@ using UpsMonitor.Core;
 using UpsMonitor.Core.Drivers;
 using UpsMonitor.Core.Engine;
 using UpsMonitor.Core.Ipc;
+using UpsMonitor.Core.Model;
 using UpsMonitor.Core.Profiles;
 
 namespace UpsMonitor.Tray;
@@ -17,6 +18,8 @@ internal interface IMonitorSource : IAsyncDisposable
     event Action? Lost;
     void Start();
     Task CancelShutdownAsync();
+    /// <summary>Sends a UPS command the user has already confirmed.</summary>
+    Task<UpsCommandResult> SendCommandAsync(string upsId, UpsCommand command);
 }
 
 internal sealed class ServiceMonitorSource(PipeClient client) : IMonitorSource
@@ -31,6 +34,7 @@ internal sealed class ServiceMonitorSource(PipeClient client) : IMonitorSource
 
     public void Start() => client.Start();
     public Task CancelShutdownAsync() => client.CancelShutdownAsync();
+    public Task<UpsCommandResult> SendCommandAsync(string upsId, UpsCommand command) => client.SendCommandAsync(upsId, command, TimeSpan.FromSeconds(15));
     public ValueTask DisposeAsync() => client.DisposeAsync();
 }
 
@@ -46,7 +50,8 @@ internal sealed class EmbeddedMonitorSource : IMonitorSource
         var settings = MonitorSettings.LoadOrCreate(AppPaths.SettingsFile(DataDirectory));
         var profiles = ProfileStore.Load(AppPaths.ModelsOverrideFile(DataDirectory), AppPaths.LearnedModelsFile(DataDirectory));
         _engine = new MonitorEngine(profiles, DriverRegistry.CreateDefault(), settings,
-            new WindowsShutdownExecutor(), new FileJournal(AppPaths.JournalDir(DataDirectory)));
+            new WindowsShutdownExecutor(), new FileJournal(AppPaths.JournalDir(DataDirectory)),
+            diagnosticsDir: AppPaths.DiagnosticsDir(DataDirectory));
     }
 
     public string ModeDescription => "Mod local (serviciul Windows nu este instalat)";
@@ -68,6 +73,9 @@ internal sealed class EmbeddedMonitorSource : IMonitorSource
         _engine.CancelShutdown();
         return Task.CompletedTask;
     }
+
+    public Task<UpsCommandResult> SendCommandAsync(string upsId, UpsCommand command) =>
+        _engine.ExecuteCommandAsync(upsId, command, CancellationToken.None);
 
     public ValueTask DisposeAsync() => _engine.DisposeAsync();
 }

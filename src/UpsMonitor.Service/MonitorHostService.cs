@@ -19,7 +19,7 @@ public sealed class MonitorHostService(ILogger<MonitorHostService> log) : Backgr
         var journal = new FileJournal(AppPaths.JournalDir(dataDir));
 
         await using var engine = new MonitorEngine(profiles, DriverRegistry.CreateDefault(), settings,
-            new WindowsShutdownExecutor(), journal);
+            new WindowsShutdownExecutor(), journal, diagnosticsDir: AppPaths.DiagnosticsDir(dataDir));
         engine.EventRaised += e => log.LogInformation("{Kind}: {Message}", e.Kind, e.Message);
         engine.Start();
         log.LogInformation("UPS Monitor started. Data folder: {Dir}. Models: {Count}", dataDir, profiles.Models.Count);

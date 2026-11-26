@@ -44,12 +44,14 @@ public sealed class FileJournal : IEventJournal
             ? "time;ups;power;input_v;output_v;load_pct;freq_hz;battery_v;battery_pct;battery_mode;temp_c;status_bits\n"
             : "";
         var c = CultureInfo.InvariantCulture;
+        // Empty cell = value not provided by this UPS.
+        static string F(double? v, string fmt) => v is { } x ? x.ToString(fmt, CultureInfo.InvariantCulture) : "";
         var row = string.Join(';',
             r.Time.ToString("yyyy-MM-dd HH:mm:ss", c), s.Id, s.Power,
-            r.InputVoltage.ToString("0.0", c), r.OutputVoltage.ToString("0.0", c), r.LoadPercent.ToString(c),
-            r.Frequency.ToString("0.0", c), r.BatteryVoltage.ToString("0.00", c),
-            (s.Battery?.Percent ?? 0).ToString(c), s.Battery?.Mode ?? BatteryMode.Unknown,
-            r.Temperature.ToString("0.0", c), r.StatusBits);
+            F(r.InputVoltage, "0.0"), F(r.OutputVoltage, "0.0"), F(r.LoadPercent, "0"),
+            F(r.Frequency, "0.0"), F(r.BatteryVoltage, "0.00"),
+            s.Battery is { Mode: not BatteryMode.Unknown } b ? b.Percent.ToString(c) : "", s.Battery?.Mode ?? BatteryMode.Unknown,
+            F(r.Temperature, "0.0"), r.StatusBits);
         Append(path, header + row + "\n");
     }
 

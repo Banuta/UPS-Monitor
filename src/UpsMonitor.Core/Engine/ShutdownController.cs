@@ -38,12 +38,18 @@ public sealed class ShutdownController
     public Decision Evaluate(IReadOnlyList<UpsState> ups, DateTimeOffset now)
     {
         var events = new List<UpsEvent>();
-        var onBattery = ups.Where(u => u.Power is PowerState.OnBattery or PowerState.BatteryLow).ToList();
+        // Only fresh data may turn the PC off: a UPS that stopped answering (or whose data is frozen) keeps its last
+        // state on screen, but never triggers a shutdown on its own.
+        static bool OnBatt(UpsState u) => u.Power is PowerState.OnBattery or PowerState.BatteryLow;
+        var onBattery = ups.Where(u => OnBatt(u) && u.Connection == ConnectionState.Connected).ToList();
+        var staleOnBattery = ups.Any(u => OnBatt(u) && u.Connection != ConnectionState.Connected);
 
         if (onBattery.Count == 0)
         {
             if (_deadline is not null)
-                events.Add(new UpsEvent(now, null, UpsEventKind.ShutdownCancelled, "Curentul a revenit – oprirea PC-ului a fost anulată."));
+                events.Add(new UpsEvent(now, null, UpsEventKind.ShutdownCancelled, staleOnBattery
+                    ? "Oprirea PC-ului a fost anulată: UPS-ul nu mai trimite date actuale, starea „pe baterie” nu mai poate fi confirmată."
+                    : "Curentul a revenit – oprirea PC-ului a fost anulată."));
             _deadline = null;
             _reason = null;
             _cancelledByUser = false;

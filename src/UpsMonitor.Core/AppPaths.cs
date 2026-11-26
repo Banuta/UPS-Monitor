@@ -19,4 +19,6 @@ public static class AppPaths
     /// <summary>Models created automatically when an unknown UPS was plugged in.</summary>
     public static string LearnedModelsFile(string dataDir) => Path.Combine(dataDir, "ups_models.learned.json");
     public static string JournalDir(string dataDir) => Path.Combine(dataDir, "logs");
+    /// <summary>Diagnostic reports for unrecognized devices (one JSON per device and time).</summary>
+    public static string DiagnosticsDir(string dataDir) => Path.Combine(dataDir, "logs", "diagnostics");
 }

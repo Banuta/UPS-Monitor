@@ -9,3 +9,10 @@ zadig/
 *.log
 !docs/evidence/*.log
 TestResults/
+dist/
+
+# Python bytecode
+__pycache__/
+
+# runtime file written by the vendor software (upsSmartView, SNMP++)
+snmpv3_boot_counter

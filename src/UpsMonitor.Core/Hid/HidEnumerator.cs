@@ -66,7 +66,7 @@ public static class HidEnumerator
         if (!Native.HidD_GetAttributes(handle, ref attributes)) return null;
 
         ushort usagePage = 0, usage = 0;
-        int inLen = 0, outLen = 0;
+        int inLen = 0, outLen = 0, featureLen = 0;
         if (Native.HidD_GetPreparsedData(handle, out var preparsed))
         {
             try
@@ -77,6 +77,7 @@ public static class HidEnumerator
                     usage = caps.Usage;
                     inLen = caps.InputReportByteLength;
                     outLen = caps.OutputReportByteLength;
+                    featureLen = caps.FeatureReportByteLength;
                 }
             }
             finally
@@ -88,7 +89,9 @@ public static class HidEnumerator
         return new HidDeviceInfo(path, attributes.VendorID, attributes.ProductID,
             ReadString(handle, Native.HidD_GetManufacturerString),
             ReadString(handle, Native.HidD_GetProductString),
-            usagePage, usage, inLen, outLen);
+            usagePage, usage, inLen, outLen,
+            ReadString(handle, Native.HidD_GetSerialNumberString),
+            featureLen, attributes.VersionNumber);
     }
 
     private delegate bool StringGetter(Microsoft.Win32.SafeHandles.SafeFileHandle h, byte[] buffer, int length);

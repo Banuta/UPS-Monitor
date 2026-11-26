@@ -1,5 +1,6 @@
 using UpsMonitor.Core.Engine;
 using UpsMonitor.Core.Ipc;
+using UpsMonitor.Core.Model;
 
 namespace UpsMonitor.Tray;
 
@@ -21,6 +22,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _main = new MainForm();
         _ = _main.Handle;   // create the handle so BeginInvoke works before the window is shown
         _main.CancelShutdownRequested += CancelShutdown;
+        _main.CommandHandler = (id, command) => _source?.SendCommandAsync(id, command)
+            ?? Task.FromResult(new UpsCommandResult(false, "Nu există legătură cu monitorul UPS."));
 
         _cancelItem = new ToolStripMenuItem("Anulează oprirea PC-ului", null, (_, _) => CancelShutdown()) { Enabled = false };
         var menu = new ContextMenuStrip();
@@ -130,7 +133,7 @@ internal sealed class TrayAppContext : ApplicationContext
             Ui.Overall.OnBattery => $"PE BATERIE – {percent}%",
             Ui.Overall.BatteryLow => $"BATERIE DESCĂRCATĂ – {percent}%",
             Ui.Overall.Fault => "DEFECT UPS",
-            Ui.Overall.Off => "UPS oprit – pornește UPS-ul",
+            Ui.Overall.Off => "UPS-ul nu trimite date",
             _ => "UPS nu răspunde",
         };
         if (s.Shutdown.Pending) text = "OPRIRE PROGRAMATĂ – " + text;

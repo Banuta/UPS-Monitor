@@ -29,7 +29,8 @@ public static partial class MegatecParser
             LoadPercent = int.Parse(m.Groups["load"].Value, CultureInfo.InvariantCulture),
             Frequency = D(m, "hz"),
             BatteryVoltage = D(m, "vbat"),
-            Temperature = double.TryParse(m.Groups["temp"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : double.NaN,
+            // "--.-" = the UPS has no temperature sensor
+            Temperature = double.TryParse(m.Groups["temp"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : null,
             StatusBits = bits,
             OnBattery = bits[0] == '1',
             BatteryLow = bits[1] == '1',
@@ -43,7 +44,8 @@ public static partial class MegatecParser
     }
 
     // Same fields without relying on the leading '(' : some USB chips overwrite the first character(s).
-    [GeneratedRegex(@"(?<vin>\d{1,3}\.\d) (?<vf>\d+(\.\d+)?) (?<vout>\d+(\.\d+)?) (?<load>\d+) (?<hz>\d+(\.\d+)?) (?<vbat>\d+(\.\d+)?) (?<temp>-?\d+(\.\d+)?|-+\.-) (?<bits>[01]{8})\s*$")]
+    // vin may have lost all its digits before the decimal point (MEC0003 overwrites the first 4 characters: "*\x04\tÌ.4 …").
+    [GeneratedRegex(@"(?<vin>\d{0,3}\.\d) (?<vf>\d+(\.\d+)?) (?<vout>\d+(\.\d+)?) (?<load>\d+) (?<hz>\d+(\.\d+)?) (?<vbat>\d+(\.\d+)?) (?<temp>-?\d+(\.\d+)?|-+\.-) (?<bits>[01]{8})\s*$")]
     private static partial Regex Q1LenientRegex();
 
     /// <summary>
@@ -59,7 +61,50 @@ public static partial class MegatecParser
         if (!m.Success) return null;
         var rebuilt = "(" + m.Groups["vin"].Value.PadLeft(5, '0') + line[(m.Groups["vin"].Index + m.Groups["vin"].Length)..];
         var r = ParseQ1(rebuilt, time);
-        return r is null ? null : r with { InputVoltageReliable = m.Groups["vin"].Value.Length >= 5 };
+        if (r is null) return null;
+        // If digits of the input voltage were lost, do not show a wrong value: mark it unavailable.
+        return m.Groups["vin"].Value.Length >= 5 ? r : r with { InputVoltage = null, InputVoltageReliable = false };
+    }
+
+    // "BL045" – battery level in percent (vendor query 0xF3 on MEC0003 / hunnox-type chips)
+    [GeneratedRegex(@"BL(?<pct>\d{1,3})\s*$")]
+    private static partial Regex BlRegex();
+
+    /// <summary>Battery level reported by the UPS ("BL045" → 45), or null.</summary>
+    public static int? ParseBL(string? line)
+    {
+        if (line is null) return null;
+        var m = BlRegex().Match(line.Trim());
+        if (!m.Success) return null;
+        var v = int.Parse(m.Groups["pct"].Value, CultureInfo.InvariantCulture);
+        return v is >= 0 and <= 100 ? v : null;
+    }
+
+    /// <summary>Megatec "I" reply: #Company(15) Model(10) Version(10). Fields may be blank (the tested boards send only the version).</summary>
+    public sealed record UpsInfo(string? Company, string? Model, string? Firmware);
+
+    public static UpsInfo? ParseI(string? line)
+    {
+        if (line is null) return null;
+        var s = line.TrimEnd('\r', '\n');
+        var hash = s.IndexOf('#');
+        if (hash < 0) return null;
+        s = s[hash..];
+        string? Field(int start, int length)
+        {
+            if (s.Length <= start) return null;
+            var f = s.Substring(start, Math.Min(length, s.Length - start)).Trim();
+            return f.Length == 0 ? null : f;
+        }
+        var info = new UpsInfo(Field(1, 15), Field(17, 10), Field(28, 10));
+        // Boards that do not respect the fixed layout: take the last token as the firmware.
+        if (info is { Company: null, Model: null, Firmware: null })
+        {
+            var tokens = s[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 0) return null;
+            info = info with { Firmware = tokens[^1] };
+        }
+        return info;
     }
 
     public static UpsRating? ParseF(string line)
