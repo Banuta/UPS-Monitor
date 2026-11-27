@@ -253,14 +253,13 @@ internal sealed class MainForm : Form
     {
         private static readonly (string Text, string Url)[] Links =
         [
-            ("globstar.ro", "https://globstar.ro"),
-            ("serviceups.globstar.ro", "https://serviceups.globstar.ro"),
+            ("www.tedelectric.eu", "https://www.tedelectric.eu"),
         ];
 
         public CompanyFooter()
         {
             BackColor = Theme.Sidebar;
-            Height = 112;
+            Height = 86;
             Padding = new Padding(24, 14, 12, 12);
             var title = new Label { Text = "SERVICE ȘI SUPORT", Font = Theme.Caption, ForeColor = Theme.SidebarMuted, AutoSize = true, Location = new Point(24, 16), BackColor = Color.Transparent };
             Controls.Add(title);

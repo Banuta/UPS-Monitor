@@ -1,7 +1,7 @@
 <Project>
   <!-- Version and identity shared by all UPS Monitor programs (shown in file properties and in Settings → Apps). -->
   <PropertyGroup>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>UPS Monitor</Product>
     <Company>UPS Monitor</Company>
     <Copyright>© 2026</Copyright>

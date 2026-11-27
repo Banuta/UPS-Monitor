@@ -66,8 +66,7 @@ Fără instalare (probă rapidă): rulează `dist\app\UpsMonitor.exe` – merge 
 
 ## Utilizare
 
-- **Fereastra** (identitate TED Electric: sigla sus, culorile firmei, jos linkurile globstar.ro și
-  serviceups.globstar.ro): în stânga lista UPS-urilor (culoarea stării și procentul bateriei) și jurnalul de evenimente; în
+- **Fereastra** (identitate TED Electric: sigla sus, culorile firmei, jos linkul www.tedelectric.eu): în stânga lista UPS-urilor (culoarea stării și procentul bateriei) și jurnalul de evenimente; în
   dreapta, pentru UPS-ul ales, patru file:
   - *Prezentare generală* – indicator baterie, schema fluxului de energie (rețea → redresor → invertor →
     consumatori, ocolire/bypass, baterie), alarme, valori;
