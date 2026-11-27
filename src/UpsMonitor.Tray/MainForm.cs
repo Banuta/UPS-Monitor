@@ -15,11 +15,9 @@ internal sealed class MainForm : Form
     private const string EventsKey = "::events";
 
     private readonly Panel _sidebar = new() { Dock = DockStyle.Left, Width = 270, BackColor = Theme.Sidebar };
-    private readonly NavList _devices = new() { Dock = DockStyle.Top };
+    private readonly NavList _devices = new() { Dock = DockStyle.Top, ItemHeight = 64, EmptyText = "Niciun UPS conectat.\nConectează cablul USB al UPS-ului." };
     private readonly NavList _sections = new() { Dock = DockStyle.Top, ItemHeight = 56 };
-    private readonly Label _mode = new() { Dock = DockStyle.Bottom, Height = 38, ForeColor = Theme.SidebarMuted, Font = Theme.Small, Padding = new Padding(20, 0, 12, 0), BackColor = Theme.Sidebar };
-    private readonly Label _hotplug = new() { Dock = DockStyle.Bottom, Height = 20, ForeColor = Theme.SidebarMuted, Font = Theme.Small, Padding = new Padding(20, 0, 12, 0), BackColor = Theme.Sidebar };
-    private readonly LinkLabel _openData = new() { Dock = DockStyle.Bottom, Height = 30, Text = "Deschide folderul cu date și jurnale", Font = Theme.Small, Padding = new Padding(20, 6, 12, 0), BackColor = Theme.Sidebar, LinkColor = Color.FromArgb(0x93, 0xB4, 0xFF), ActiveLinkColor = Color.White };
+    private readonly CompanyFooter _footer = new() { Dock = DockStyle.Bottom };
 
     private readonly Panel _content = new() { Dock = DockStyle.Fill, BackColor = Theme.Background };
     private readonly Panel _shutdownBar = new() { Dock = DockStyle.Top, Height = 50, BackColor = Ui.Red, Visible = false, Padding = new Padding(20, 9, 20, 9) };
@@ -31,7 +29,6 @@ internal sealed class MainForm : Form
     private readonly EventsView _events = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly EmptyView _empty = new() { Dock = DockStyle.Fill };
     private string? _selected;
-    private string _dataDir = "";
     private MonitorSnapshot? _last;
 
     public event Action? CancelShutdownRequested;
@@ -61,15 +58,14 @@ internal sealed class MainForm : Form
         _sections.SetItems([new NavList.Item(EventsKey, "Evenimente", "Istoricul tuturor UPS-urilor", Theme.Accent, null)]);
         _devices.SelectedChanged += Select;
         _sections.SelectedChanged += Select;
-        _openData.LinkClicked += (_, _) => { if (Directory.Exists(_dataDir)) Process.Start("explorer.exe", _dataDir); };
+        var edge = new Panel { Dock = DockStyle.Right, Width = 1, BackColor = Theme.SidebarLine };
         _sidebar.Controls.Add(_sections);
         _sidebar.Controls.Add(sectionsTitle);
         _sidebar.Controls.Add(_devices);
         _sidebar.Controls.Add(devicesTitle);
         _sidebar.Controls.Add(brand);
-        _sidebar.Controls.Add(_openData);
-        _sidebar.Controls.Add(_hotplug);
-        _sidebar.Controls.Add(_mode);
+        _sidebar.Controls.Add(_footer);
+        _sidebar.Controls.Add(edge);
 
         // content
         _cancelShutdown.Dock = DockStyle.Right;
@@ -95,11 +91,8 @@ internal sealed class MainForm : Form
         BackColor = Theme.Sidebar,
     };
 
-    public void SetMode(string description, string dataDir)
-    {
-        _mode.Text = description;
-        _dataDir = dataDir;
-    }
+    /// <summary>Where the data comes from (service or local mode). Not shown: the window is meant for operators.</summary>
+    public void SetMode(string description, string dataDir) { }
 
     public void ShowSnapshot(MonitorSnapshot s)
     {
@@ -160,8 +153,6 @@ internal sealed class MainForm : Form
         if (_selected is null || !keys.Contains(_selected)) Select(items.FirstOrDefault()?.Key ?? (_selected == EventsKey ? EventsKey : null));
         else ApplySelection();
 
-        _hotplug.Text = s.HotplugActive ? "Detectare USB: instantă" : "Detectare USB: periodică";
-
         var sd = s.Shutdown;
         _shutdownBar.Visible = sd.Pending;
         if (sd.Pending && sd.Deadline is { } deadline)
@@ -217,33 +208,88 @@ internal sealed class MainForm : Form
         base.OnFormClosing(e);
     }
 
-    /// <summary>Application name and battery logo at the top of the sidebar.</summary>
+    /// <summary>Company logo (TED Electric) with the application name under it, at the top of the sidebar.</summary>
     private sealed class BrandHeader : Control
     {
-        private readonly Icon _logo = Ui.MakeIcon(Ui.Green, 80, 32);
+        private static readonly Image? Logo = LoadLogo();
+
+        private static Image? LoadLogo()
+        {
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("UpsMonitor.Tray.logo-ted.png");
+            return stream is null ? null : new Bitmap(Image.FromStream(stream));
+        }
 
         public BrandHeader()
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
             BackColor = Theme.Sidebar;
-            Height = 78;
+            Height = 192;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             g.Clear(BackColor);
-            g.DrawIcon(_logo, new Rectangle(22, 22, 32, 32));
-            TextRenderer.DrawText(g, "UPS Monitor", Theme.Brand, new Point(64, 19), Theme.SidebarText, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "Monitorizare surse UPS", Theme.Small, new Point(65, 42), Theme.SidebarMuted, TextFormatFlags.NoPadding);
+            var y = 24;
+            if (Logo is not null)
+            {
+                var w = Width - 48;
+                var h = (int)(w * (double)Logo.Height / Logo.Width);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(Logo, new Rectangle(24, y, w, h));
+                y += h + 18;
+            }
+            using (var accent = new SolidBrush(Theme.BrandCyan)) g.FillRectangle(accent, 24, y + 3, 3, 34);
+            TextRenderer.DrawText(g, "UPS Monitor", Theme.Brand, new Point(35, y), Theme.BrandCharcoal, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, "Monitorizare surse UPS", Theme.Small, new Point(36, y + 23), Theme.SidebarMuted, TextFormatFlags.NoPadding);
             using var line = new Pen(Theme.SidebarLine);
             g.DrawLine(line, 20, Height - 1, Width - 20, Height - 1);
         }
+    }
 
-        protected override void Dispose(bool disposing)
+    /// <summary>Company links at the bottom of the sidebar (open in the default browser).</summary>
+    private sealed class CompanyFooter : Panel
+    {
+        private static readonly (string Text, string Url)[] Links =
+        [
+            ("globstar.ro", "https://globstar.ro"),
+            ("serviceups.globstar.ro", "https://serviceups.globstar.ro"),
+        ];
+
+        public CompanyFooter()
         {
-            if (disposing) _logo.Dispose();
-            base.Dispose(disposing);
+            BackColor = Theme.Sidebar;
+            Height = 112;
+            Padding = new Padding(24, 14, 12, 12);
+            var title = new Label { Text = "SERVICE ȘI SUPORT", Font = Theme.Caption, ForeColor = Theme.SidebarMuted, AutoSize = true, Location = new Point(24, 16), BackColor = Color.Transparent };
+            Controls.Add(title);
+            var y = 40;
+            foreach (var (text, url) in Links)
+            {
+                var link = new LinkLabel
+                {
+                    Text = "↗  " + text,
+                    Font = Theme.BodyBold,
+                    AutoSize = true,
+                    Location = new Point(24, y),
+                    LinkColor = Theme.Accent,
+                    ActiveLinkColor = Theme.BrandCharcoal,
+                    VisitedLinkColor = Theme.Accent,
+                    LinkBehavior = LinkBehavior.HoverUnderline,
+                    BackColor = Color.Transparent,
+                };
+                link.LinkClicked += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                Controls.Add(link);
+                y += 26;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using var line = new Pen(Theme.SidebarLine);
+            e.Graphics.DrawLine(line, 20, 0, Width - 20, 0);
         }
     }
 }

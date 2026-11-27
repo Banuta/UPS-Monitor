@@ -29,10 +29,10 @@ internal sealed class UpsView : UserControl
     private readonly PowerFlow _flow = new() { Dock = DockStyle.Fill };
     private readonly StatTile _tIn = new() { Caption = "Tensiune rețea", AccentColor = Theme.Accent };
     private readonly StatTile _tOut = new() { Caption = "Tensiune ieșire", AccentColor = Theme.Green };
-    private readonly StatTile _tFreq = new() { Caption = "Frecvență", AccentColor = Color.FromArgb(0x0E, 0x9F, 0xB5) };
-    private readonly StatTile _tLoad = new() { Caption = "Sarcină", AccentColor = Theme.Purple };
+    private readonly StatTile _tFreq = new() { Caption = "Frecvență", AccentColor = Theme.BrandCharcoal };
+    private readonly StatTile _tLoad = new() { Caption = "Sarcină", AccentColor = Theme.BrandCyan };
     private readonly StatTile _tTemp = new() { Caption = "Temperatură", AccentColor = Theme.Orange };
-    private readonly StatTile _tBatt = new() { Caption = "Tensiune acumulator", AccentColor = Color.FromArgb(0x65, 0xA3, 0x0D) };
+    private readonly StatTile _tBatt = new() { Caption = "Tensiune acumulator", AccentColor = Theme.Green };
     private readonly CardPanel _alarmCard = new() { Height = 58 };
     private readonly Label _alarmText = Theme.MakeLabel("", Theme.BodyBold);
 
@@ -137,7 +137,7 @@ internal sealed class UpsView : UserControl
         }).ToArray();
         _chartVolt.Data.Add(new("Rețea", Theme.Accent, _hIn));
         _chartVolt.Data.Add(new("Ieșire", Theme.Green, _hOut));
-        _chartBatt.Data.Add(new("Încărcare", Color.FromArgb(0x65, 0xA3, 0x0D), _hPct));
+        _chartBatt.Data.Add(new("Încărcare", Theme.Green, _hPct));
         _chartBattV.Data.Add(new("Acumulator", Theme.Orange, _hBattV));
         page.Layout += (_, _) =>
         {

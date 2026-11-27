@@ -216,6 +216,8 @@ internal sealed class NavList : Control
     private int _hover = -1;
     internal string? SelectedKey;
     internal int ItemHeight = 64;
+    /// <summary>Shown when the list is empty.</summary>
+    internal string? EmptyText;
     public event Action<string>? SelectedChanged;
 
     public NavList()
@@ -227,9 +229,9 @@ internal sealed class NavList : Control
 
     public void SetItems(List<Item> items)
     {
+        Height = Math.Max(ItemHeight, items.Count * ItemHeight);   // also for an empty list (room for EmptyText)
         if (items.SequenceEqual(_items)) return;
         _items = items;
-        Height = Math.Max(ItemHeight, items.Count * ItemHeight);
         Invalidate();
     }
 
@@ -263,6 +265,9 @@ internal sealed class NavList : Control
         var g = e.Graphics;
         g.Clear(BackColor);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (_items.Count == 0 && !string.IsNullOrEmpty(EmptyText))
+            TextRenderer.DrawText(g, EmptyText, Theme.Small, new Rectangle(24, 8, Width - 32, ItemHeight - 16), Theme.SidebarMuted,
+                TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
         for (var i = 0; i < _items.Count; i++)
         {
             var it = _items[i];

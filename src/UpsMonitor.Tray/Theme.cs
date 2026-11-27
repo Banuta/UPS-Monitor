@@ -5,23 +5,28 @@ namespace UpsMonitor.Tray;
 /// <summary>Colors, fonts and drawing helpers of the application window (one place, consistent look).</summary>
 internal static class Theme
 {
-    // Sidebar (dark)
-    public static readonly Color Sidebar = Color.FromArgb(0x15, 0x1C, 0x2B);
-    public static readonly Color SidebarHover = Color.FromArgb(0x1E, 0x28, 0x3B);
-    public static readonly Color SidebarSelected = Color.FromArgb(0x29, 0x35, 0x4E);
-    public static readonly Color SidebarText = Color.FromArgb(0xE8, 0xEC, 0xF3);
-    public static readonly Color SidebarMuted = Color.FromArgb(0x8A, 0x96, 0xAD);
-    public static readonly Color SidebarLine = Color.FromArgb(0x26, 0x30, 0x44);
+    // Brand colors of TED Electric (measured on the logo)
+    public static readonly Color BrandCyan = Color.FromArgb(0x00, 0xAF, 0xF0);
+    public static readonly Color BrandCharcoal = Color.FromArgb(0x36, 0x34, 0x35);
 
-    // Content (light)
-    public static readonly Color Background = Color.FromArgb(0xF1, 0xF4, 0xF8);
+    // Sidebar (white, so the logo sits on its own background)
+    public static readonly Color Sidebar = Color.White;
+    public static readonly Color SidebarHover = Color.FromArgb(0xF2, 0xF4, 0xF6);
+    public static readonly Color SidebarSelected = Color.FromArgb(0xE5, 0xF6, 0xFD);   // light brand cyan
+    public static readonly Color SidebarText = BrandCharcoal;
+    public static readonly Color SidebarMuted = Color.FromArgb(0x7C, 0x80, 0x86);
+    public static readonly Color SidebarLine = Color.FromArgb(0xE6, 0xE8, 0xEB);
+
+    // Content (light neutral grey, charcoal text, cyan accent)
+    public static readonly Color Background = Color.FromArgb(0xF3, 0xF4, 0xF6);
     public static readonly Color Surface = Color.White;
-    public static readonly Color Border = Color.FromArgb(0xE1, 0xE6, 0xEE);
-    public static readonly Color Text = Color.FromArgb(0x18, 0x20, 0x2E);
-    public static readonly Color Muted = Color.FromArgb(0x66, 0x70, 0x80);
-    public static readonly Color Accent = Color.FromArgb(0x25, 0x63, 0xEB);
-    public static readonly Color Track = Color.FromArgb(0xE6, 0xEA, 0xF0);
-    public static readonly Color Grid = Color.FromArgb(0xEE, 0xF1, 0xF5);
+    public static readonly Color Border = Color.FromArgb(0xE3, 0xE5, 0xE8);
+    public static readonly Color Text = Color.FromArgb(0x2A, 0x29, 0x2A);
+    public static readonly Color Muted = Color.FromArgb(0x6E, 0x72, 0x78);
+    /// <summary>Brand cyan, slightly darker for readable text and buttons on white.</summary>
+    public static readonly Color Accent = Color.FromArgb(0x00, 0x96, 0xD1);
+    public static readonly Color Track = Color.FromArgb(0xE7, 0xE9, 0xEC);
+    public static readonly Color Grid = Color.FromArgb(0xEF, 0xF1, 0xF3);
 
     // Status colors (same meaning as the tray icon)
     public static Color Green => Ui.Green;

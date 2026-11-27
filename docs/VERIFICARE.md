@@ -1,4 +1,4 @@
-# UPS Monitor 1.0.0 – document pentru verificare
+# UPS Monitor 1.1.0 – document pentru verificare
 
 Aplicație Windows (10/11 x64) care înlocuiește programul vechi PowerManager II: recunoaște automat UPS-urile
 conectate prin USB, afișează starea lor și oprește calculatorul în siguranță la căderea curentului.
@@ -7,7 +7,7 @@ conectate prin USB, afișează starea lor și oprește calculatorul în siguran�
 
 | Fișier | Ce este |
 |---|---|
-| `dist\UpsMonitor-Instalare-1.0.0.exe` | programul de instalare (asistent în română) – singurul fișier de trimis |
+| `dist\UpsMonitor-Instalare-1.1.0.exe` | programul de instalare (asistent în română) – singurul fișier de trimis |
 | sursele (`src\`, `tests\`, `installer\`, `scripts\`, `docs\`) | pentru verificarea codului |
 
 Construire de la zero: `.\scripts\build-installer.ps1` (rulează testele, publică aplicația autonomă, face
@@ -78,7 +78,7 @@ avertismente.
 
 ## 8. Pași de test propuși
 
-1. Instalează `UpsMonitor-Instalare-1.0.0.exe`; verifică: serviciul „UPS Monitor” rulează (services.msc),
+1. Instalează `UpsMonitor-Instalare-1.1.0.exe`; verifică: serviciul „UPS Monitor” rulează (services.msc),
    iconița apare lângă ceas, scurtăturile din meniul Start.
 2. Conectează un UPS prin USB: apare în listă în câteva secunde; datele se schimbă (fila „Date în timp real”).
 3. Scoate UPS-ul din priză: starea devine „PE BATERIE”, apare notificare; bagă-l la loc: „Curent revenit”.
