@@ -16,3 +16,6 @@ __pycache__/
 
 # runtime file written by the vendor software (upsSmartView, SNMP++)
 snmpv3_boot_counter
+
+# built Linux packages copied for download (published as release assets, not versioned)
+linux-pachete/
