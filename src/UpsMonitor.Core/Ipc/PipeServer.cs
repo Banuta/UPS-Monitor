@@ -24,9 +24,7 @@ public sealed class PipeServer
             NamedPipeServerStream pipe;
             try
             {
-                pipe = NamedPipeServerStreamAcl.Create(AppPaths.PipeName, PipeDirection.InOut,
-                    NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous,
-                    0, 0, CreateSecurity());
+                pipe = CreatePipe();
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -37,6 +35,27 @@ public sealed class PipeServer
         }
     }
 
+    private static NamedPipeServerStream CreatePipe()
+    {
+        if (OperatingSystem.IsWindows())
+            return NamedPipeServerStreamAcl.Create(AppPaths.PipeName, PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous,
+                0, 0, CreateSecurity());
+
+        // Linux: a Unix socket at an absolute path. Same access as on Windows: every local user may connect
+        // (read the state, cancel a pending shutdown, send a command they confirmed).
+        var pipe = new NamedPipeServerStream(AppPaths.PipeName, PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        try
+        {
+            File.SetUnixFileMode(AppPaths.PipeName, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return pipe;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static PipeSecurity CreateSecurity()
     {
         var security = new PipeSecurity();

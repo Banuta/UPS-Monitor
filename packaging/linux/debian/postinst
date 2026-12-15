@@ -1,0 +1,24 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    mkdir -p /var/lib/upsmonitor
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload || true
+        systemctl enable upsmonitor.service >/dev/null 2>&1 || true
+        systemctl restart upsmonitor.service || true
+    fi
+    # NUT (Network UPS Tools) takes the UPS USB interface for itself: both programs cannot use the same UPS.
+    for p in usbhid-ups blazer_usb nutdrv_qx richcomm_usb upsdrvctl; do
+        if pgrep -x "$p" >/dev/null 2>&1; then
+            echo ""
+            echo "ATENTIE: rulează NUT ($p), care blochează UPS-ul pentru UPS Monitor."
+            echo "Opriți NUT cu:  sudo systemctl disable --now nut-server nut-monitor nut-driver.target"
+            echo "apoi:           sudo systemctl restart upsmonitor"
+            break
+        fi
+    done
+    echo ""
+    echo "UPS Monitor instalat. Starea UPS-ului:  upsmonitor status"
+    echo "Diagnostic (dacă UPS-ul nu apare):     sudo upsmonitor diag"
+fi
+exit 0

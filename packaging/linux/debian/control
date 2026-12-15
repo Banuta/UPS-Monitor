@@ -1,0 +1,15 @@
+Package: upsmonitor
+Version: @VERSION@
+Architecture: @ARCH@
+Section: admin
+Priority: optional
+Maintainer: TED Electric - www.tedelectric.eu
+Homepage: https://www.tedelectric.eu
+Depends: libc6 (>= 2.27), libstdc++6, libgcc-s1 | libgcc1
+Installed-Size: @SIZE@
+Description: UPS Monitor - monitorizare UPS pe USB si oprire automata a PC-ului
+ Detecteaza automat UPS-urile conectate pe USB (interfete Richcomm, MEC0003 /
+ Megatec si HID Power Device standard), citeste tensiunile, sarcina si bateria,
+ si opreste PC-ul in siguranta cand bateria se descarca.
+ .
+ Comenzi: upsmonitor status, upsmonitor diag. Serviciu: upsmonitor.service.

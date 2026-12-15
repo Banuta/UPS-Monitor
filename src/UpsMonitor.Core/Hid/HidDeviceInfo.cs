@@ -27,6 +27,7 @@ public sealed record HidDeviceInfo(
     {
         get
         {
+            if (Path.StartsWith('/')) return Path;   // Linux: /dev/hidrawN or /dev/bus/usb/BBB/DDD
             var p = Path.StartsWith(@"\\?\", StringComparison.Ordinal) ? Path[4..] : Path;
             var brace = p.LastIndexOf("#{", StringComparison.Ordinal);
             if (brace > 0) p = p[..brace];

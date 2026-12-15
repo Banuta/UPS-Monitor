@@ -8,6 +8,7 @@ public static class HidEnumerator
 {
     public static IReadOnlyList<HidDeviceInfo> Enumerate()
     {
+        if (!OperatingSystem.IsWindows()) return Linux.LinuxHidEnumerator.Enumerate();
         var result = new List<HidDeviceInfo>();
         foreach (var path in EnumeratePaths())
         {

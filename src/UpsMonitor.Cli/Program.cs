@@ -12,30 +12,43 @@ using UpsMonitor.Core.Profiles;
 // upsmon scan --all      – also lists devices that are not UPS
 // upsmon detect          – runs automatic identification on every UPS candidate (read-only)
 // upsmon report [dir]    – saves a diagnostic report (JSON) for every UPS candidate
+// On Linux the program is called "upsmonitor" ("upsmon" is a NUT program) and also has:
+// upsmonitor daemon | status [--watch] | command … | cancel-shutdown | diag
 Console.OutputEncoding = Encoding.UTF8;
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 
-static string V(double? v, string fmt, string unit) => v is { } x ? x.ToString(fmt, CultureInfo.InvariantCulture) + " " + unit : "indisponibil";
-
-static void PrintReading(UpsReading x)
-{
-    if (x.IsAllZero)
-    {
-        Console.WriteLine("    stare: UPS-UL NU TRIMITE DATE – interfața USB răspunde, dar primește doar zerouri (UPS oprit sau legătură internă întreruptă)");
-        return;
-    }
-    Console.WriteLine($"    rețea {(x.InputVoltageReliable ? V(x.InputVoltage, "0.0", "V") : "indisponibil (câmp corupt)")}, ieșire {V(x.OutputVoltage, "0.0", "V")}, " +
-                      $"sarcină {V(x.LoadPercent, "0", "%")}, {V(x.Frequency, "0.0", "Hz")}, baterie {V(x.BatteryVoltage, "0.00", "V")}" +
-                      (x.BatteryCellVoltage is { } cell ? $" (din {cell:0.00} V/celulă × {x.BatteryCells})" : "") +
-                      $", temp {V(x.Temperature, "0.0", "°C")}");
-    var alarms = x.Alarms();
-    Console.WriteLine($"    stare: {(x.OnBattery ? "PE BATERIE" : "în priză")}; alarme: {(alarms.Count == 0 ? "niciuna" : string.Join(", ", alarms))}; brut={x.StatusBits}" +
-                      (x.BatteryChargePercent is { } c ? $"; încărcare raportată {c:0}%" : "; încărcare: indisponibilă") +
-                      (x.RuntimeSeconds is { } rt ? $"; autonomie {rt / 60} min" : "; autonomie: indisponibilă"));
-}
+static void PrintReading(UpsReading x) => UpsMonitor.Cli.Output.PrintReading(x);
 
 var command = args.FirstOrDefault()?.ToLowerInvariant();
 var drivers = DriverRegistry.CreateDefault();
+var exe = OperatingSystem.IsWindows() ? "upsmon" : "upsmonitor";
+
+switch (command)
+{
+    case "daemon" or "service":
+        return await UpsMonitor.Cli.ServiceCommands.RunDaemonAsync();
+    case "status" or "stare":
+        return await UpsMonitor.Cli.ServiceCommands.StatusAsync(args.Contains("--watch") || args.Contains("-w"));
+    case "command" or "comanda":
+        return await UpsMonitor.Cli.ServiceCommands.CommandAsync(args);
+    case "cancel-shutdown" or "anuleaza-oprirea":
+        return await UpsMonitor.Cli.ServiceCommands.CancelShutdownAsync();
+    case "diag" when !OperatingSystem.IsWindows():
+        return await UpsMonitor.Cli.LinuxDiag.RunAsync(args);
+    case "--version" or "version":
+        Console.WriteLine($"UPS Monitor {typeof(UpsMonitor.Cli.Output).Assembly.GetName().Version}");
+        return 0;
+}
+
+// Commands below talk to the UPS directly: never at the same time as the service (two programs on one UPS
+// steal each other's replies and, on MEC0003 chips, break the request rhythm the chip needs).
+var touchesUps = command is "detect" or "report" or "watch" || (command is "scan" && args.Contains("--probe", StringComparer.OrdinalIgnoreCase));
+if (touchesUps && await UpsMonitor.Cli.ServiceCommands.IsServiceRunningAsync())
+{
+    Console.Error.WriteLine($"Serviciul UPS Monitor rulează și folosește UPS-ul. Pentru valori folosiți „{exe} status”," +
+        (OperatingSystem.IsWindows() ? " sau opriți serviciul înainte." : " sau opriți serviciul înainte: sudo systemctl stop upsmonitor"));
+    return 2;
+}
 
 if (command is "detect")
 {
@@ -105,12 +118,20 @@ if (command is "watch")
 
 if (command is not "scan")
 {
+    Console.WriteLine($"UPS Monitor {typeof(UpsMonitor.Cli.Output).Assembly.GetName().Version} – TED Electric – www.tedelectric.eu");
     Console.WriteLine("Utilizare:");
-    Console.WriteLine("  upsmon scan            detectează UPS-urile conectate (nu trimite nimic)");
-    Console.WriteLine("  upsmon scan --probe    citește și valorile (doar interogări de citire)");
-    Console.WriteLine("  upsmon scan --all      arată și dispozitivele care nu sunt UPS");
-    Console.WriteLine("  upsmon detect          identificare automată pe fiecare candidat UPS (doar citire)");
-    Console.WriteLine("  upsmon report [dir]    salvează raport de diagnostic JSON pentru fiecare candidat UPS");
+    Console.WriteLine($"  {exe} status [--watch]     starea UPS-urilor (de la serviciul care rulează în fundal)");
+    Console.WriteLine($"  {exe} command [nr] X       comandă către UPS: beeper | test | intretinere | anulare (cu confirmare)");
+    Console.WriteLine($"  {exe} cancel-shutdown      anulează oprirea programată a PC-ului");
+    if (!OperatingSystem.IsWindows())
+        Console.WriteLine($"  {exe} diag [dir]           diagnostic complet (USB, drivere, NUT, drepturi) într-o arhivă de trimis la service");
+    Console.WriteLine($"  {exe} scan                 detectează UPS-urile conectate (nu trimite nimic)");
+    Console.WriteLine($"  {exe} scan --probe         citește și valorile (doar interogări de citire)");
+    Console.WriteLine($"  {exe} scan --all           arată și dispozitivele care nu sunt UPS");
+    Console.WriteLine($"  {exe} detect               identificare automată pe fiecare candidat UPS (doar citire)");
+    Console.WriteLine($"  {exe} watch [secunde]      citește continuu UPS-urile recunoscute");
+    Console.WriteLine($"  {exe} report [dir]         salvează raport de diagnostic JSON pentru fiecare candidat UPS");
+    Console.WriteLine($"  {exe} daemon               serviciul de monitorizare (pornit de {(OperatingSystem.IsWindows() ? "Windows" : "systemd")})");
     return 1;
 }
 
@@ -140,7 +161,7 @@ foreach (var r in shown)
     };
     Console.WriteLine($"[{kind}] USB {d.VidPid}  produs=\"{d.Product}\"  producător=\"{d.Manufacturer}\"  serie=\"{d.SerialNumber}\"");
     Console.WriteLine($"    usage page 0x{d.UsagePage:X4}, usage 0x{d.Usage:X4}, rapoarte in/out/feature = {d.InputReportLength}/{d.OutputReportLength}/{d.FeatureReportLength}");
-    Console.WriteLine($"    ID Windows: {d.InstanceId}");
+    Console.WriteLine($"    ID {(OperatingSystem.IsWindows() ? "Windows" : "Linux")}: {d.InstanceId}");
     if (r.Profile is not null) Console.WriteLine($"    profil: {r.Profile.Id} → driver {r.Profile.Driver}");
     if (!string.IsNullOrEmpty(r.Note)) Console.WriteLine($"    {r.Note}");
 
@@ -169,5 +190,6 @@ foreach (var r in shown)
     Console.WriteLine();
 }
 
-if (shown.Count == 0) Console.WriteLine("Niciun UPS detectat. Verifică cablul USB sau rulează cu --all.");
+if (shown.Count == 0) Console.WriteLine("Niciun UPS detectat. Verifică cablul USB sau rulează cu --all." +
+    (OperatingSystem.IsWindows() ? "" : " Pentru cauză: sudo upsmonitor diag"));
 return 0;

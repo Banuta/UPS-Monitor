@@ -1,6 +1,7 @@
 # UPS Monitor
 
-Aplicație Windows 11 (x64) pentru monitorizarea UPS-urilor conectate prin USB. Înlocuiește PowerManager II (Richcomm).
+Aplicație pentru monitorizarea UPS-urilor conectate prin USB, pe **Windows 11 (x64)** și **Linux (Ubuntu, Debian,
+inclusiv Raspberry Pi)**. Înlocuiește PowerManager II (Richcomm). Pentru Linux vezi [docs/LINUX.md](docs/LINUX.md).
 
 - scanează UPS-urile la pornire și **detectează instant** conectarea/deconectarea USB (notificări Plug and Play);
 - identifică automat modelul/protocolul, **doar cu interogări de citire**; mai multe UPS-uri simultan;
@@ -13,11 +14,12 @@ Aplicație Windows 11 (x64) pentru monitorizarea UPS-urilor conectate prin USB. 
 
 | Proiect | Rol |
 |---|---|
-| `src/UpsMonitor.Core` | USB HID, transporturi (Richcomm UART, descriptori text), protocoale (Megatec, HID Power Device), detectare automată, profiluri, motor, jurnal, politica de oprire |
+| `src/UpsMonitor.Core` | (Windows + Linux) USB HID – Windows prin hid.dll, Linux prin hidraw/usbfs (`Hid/Linux`) –, transporturi (Richcomm UART, descriptori text), protocoale (Megatec, HID Power Device), detectare automată, profiluri, motor, jurnal, politica de oprire |
 | `src/UpsMonitor.Service` | serviciul Windows `UpsMonitor` (rulează fără utilizator logat, servește interfața prin named pipe) |
 | `src/UpsMonitor.Tray` | iconița din bara de sistem + fereastra cu UPS-urile; fără serviciu rulează singură („mod local”) |
-| `src/UpsMonitor.Cli` | `upsmon` – scanare, detectare, rapoarte de diagnostic |
-| `tests/UpsMonitor.Core.Tests` | 80 de teste automate |
+| `src/UpsMonitor.Cli` | `upsmon` (Windows) / `upsmonitor` (Linux) – stare, comenzi, scanare, detectare, rapoarte de diagnostic; pe Linux și serviciul (`upsmonitor daemon`) |
+| `packaging/linux` | serviciul systemd și fișierele pachetului `.deb` |
+| `tests/UpsMonitor.Core.Tests` | 141 de teste automate (rulează pe Windows și pe Linux) |
 | `docs/` | protocoale, inventarul pachetului original, modele confirmate, adăugarea modelelor |
 | `prototype-python/` | prototipul și uneltele de investigare folosite la descifrarea protocoalelor |
 
@@ -31,6 +33,9 @@ dotnet test tests\UpsMonitor.Core.Tests
 .\scripts\publish.ps1          # pachet autonom win-x64 în .\dist (nu cere .NET pe PC-ul țintă)
 .\scripts\build-installer.ps1  # teste + publicare + program de instalare: dist\UpsMonitor-Instalare-<versiune>.exe
 ```
+
+Pachetele Linux (`.deb` amd64 / arm64 / armhf, autonome) se construiesc pe Linux cu `scripts/build-linux.sh`,
+în `dist/linux/`.
 
 Programul de instalare se construiește cu Inno Setup 6 (`winget install JRSoftware.InnoSetup`); textele lui în
 română sunt în `installer\Romanian.isl`, iar scriptul în `installer\UpsMonitor.iss`. Versiunea se schimbă în

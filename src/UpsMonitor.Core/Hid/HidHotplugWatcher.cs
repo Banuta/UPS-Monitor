@@ -10,15 +10,23 @@ public sealed class HidHotplugWatcher : IDisposable
 {
     private readonly Native.CM_NOTIFY_CALLBACK _callback;   // kept alive while registered
     private IntPtr _handle;
+    private readonly List<FileSystemWatcher> _linuxWatchers = [];
 
     /// <summary>Arguments: true = arrival, false = removal; the device interface path when Windows provides it.</summary>
     public event Action<bool, string?>? Changed;
 
-    public bool IsActive => _handle != IntPtr.Zero;
+    public bool IsActive => _handle != IntPtr.Zero || _linuxWatchers.Count > 0;
 
     public HidHotplugWatcher()
     {
         _callback = OnNotification;
+        if (!OperatingSystem.IsWindows())
+        {
+            // Linux: udev creates/removes /dev/hidrawN and /dev/bus/usb/BBB/DDD at once; inotify reports it.
+            Watch("/dev", "hidraw*", false);
+            Watch("/dev/bus/usb", "*", true);
+            return;
+        }
         Native.HidD_GetHidGuid(out var hidGuid);
         var filter = new Native.CM_NOTIFY_FILTER
         {
@@ -45,8 +53,27 @@ public sealed class HidHotplugWatcher : IDisposable
         return 0;   // ERROR_SUCCESS
     }
 
+    private void Watch(string dir, string filter, bool recursive)
+    {
+        try
+        {
+            if (!Directory.Exists(dir)) return;
+            var w = new FileSystemWatcher(dir, filter) { IncludeSubdirectories = recursive, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName };
+            w.Created += (_, e) => ThreadPool.QueueUserWorkItem(_ => Changed?.Invoke(true, e.FullPath));
+            w.Deleted += (_, e) => ThreadPool.QueueUserWorkItem(_ => Changed?.Invoke(false, e.FullPath));
+            w.EnableRaisingEvents = true;
+            _linuxWatchers.Add(w);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or PlatformNotSupportedException)
+        {
+            // No notifications: the engine falls back to its periodic scan.
+        }
+    }
+
     public void Dispose()
     {
+        foreach (var w in _linuxWatchers) w.Dispose();
+        _linuxWatchers.Clear();
         if (_handle != IntPtr.Zero)
         {
             Native.CM_Unregister_Notification(_handle);

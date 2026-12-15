@@ -20,7 +20,7 @@ public static class DiagnosticReport
     {
         public string Tool { get; init; } = $"UPS Monitor {typeof(DiagnosticReport).Assembly.GetName().Version}";
         public DateTimeOffset Time { get; init; } = DateTimeOffset.Now;
-        public string Os { get; init; } = Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " x64" : " x86");
+        public string Os { get; init; } = System.Runtime.InteropServices.RuntimeInformation.OSDescription + " " + System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
         public required string VidPid { get; init; }
         public required string InstanceId { get; init; }
         public required string InterfacePath { get; init; }
@@ -39,6 +39,8 @@ public static class DiagnosticReport
         public IReadOnlyList<StringReply> StringQueries { get; init; } = [];
         public IReadOnlyList<HidField> HidLayout { get; init; } = [];
         public string? CollectionError { get; init; }
+        /// <summary>Raw HID report descriptor (hex), Linux only: lets the layout be re-analysed later.</summary>
+        public string? ReportDescriptorHex { get; init; }
         public string HowToUse { get; init; } =
             "Trimite acest fișier echipei care întreține aplicația. Conține doar identitatea dispozitivului și răspunsurile la interogări de citire; " +
             "nu conține date personale. Pe baza lui se adaugă un profil în ups_models.json (vezi docs/ADAUGARE_MODELE.md).";
@@ -58,6 +60,12 @@ public static class DiagnosticReport
         var strings = new List<StringReply>();
         var layout = new List<HidField>();
         string? error = null;
+        string? descriptorHex = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            (error, descriptorHex) = CollectLinux(d, strings, layout);
+            goto done;
+        }
         try
         {
             // Access 0: identity/descriptor queries only, never read or write reports.
@@ -88,6 +96,7 @@ public static class DiagnosticReport
             error = ex.Message;
         }
 
+    done:
         return new Report
         {
             VidPid = d.VidPid,
@@ -108,7 +117,47 @@ public static class DiagnosticReport
             StringQueries = strings,
             HidLayout = layout,
             CollectionError = error,
+            ReportDescriptorHex = descriptorHex,
         };
+    }
+
+    private static (string? Error, string? DescriptorHex) CollectLinux(HidDeviceInfo d, List<StringReply> strings, List<HidField> layout)
+    {
+        string? error = null, hex = null;
+        try
+        {
+            var dir = Hid.Linux.LinuxHidEnumerator.HidDirOf(d.Path);
+            var bytes = dir is null ? null : Hid.Linux.LinuxHidEnumerator.ReadBytes(Path.Combine(dir, "report_descriptor"));
+            if (bytes is { Length: > 0 })
+            {
+                hex = Convert.ToHexString(bytes);
+                foreach (var f in HidReportDescriptor.Parse(bytes).Fields.Where(f => !f.IsConstant))
+                {
+                    var first = f.UsageAt(0);
+                    var last = f.Usages.Count > 1 ? f.Usages[^1] : first;
+                    var usage = first is null ? "?" : first == last ? $"0x{first.Value.Usage:X2}" : $"0x{first.Value.Usage:X2}-0x{last!.Value.Usage:X2}";
+                    var coll = f.Collections.Count > 0 ? $"0x{f.Collections[0].Page:X2}:0x{f.Collections[0].Usage:X2}" : "?";
+                    layout.Add(new HidField(f.Kind.ToString(), f.ReportId, $"0x{first?.Page ?? 0:X2}", usage, coll,
+                        f.BitSize, f.Count, f.LogicalMin, f.LogicalMax, f.IsFlag));
+                }
+            }
+            if (AutoDetector.IsCandidate(d))
+            {
+                using var device = HidDevice.Open(d);
+                foreach (var (index, meaning) in SafeStrings)
+                {
+                    var buffer = device.GetIndexedString(index, StringDescriptorTransport.BufferBytes);
+                    var text = buffer is null ? null : StringDescriptorTransport.Decode(buffer);
+                    var h = buffer is null ? null : Convert.ToHexString(buffer, 0, Math.Min(buffer.Length, Math.Max(2, (text?.Length ?? 0) * 2 + 2)));
+                    strings.Add(new StringReply($"0x{index:X2}", buffer is null ? $"{meaning} – {device.LastError}" : meaning, buffer is not null, text, h));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        return (error, hex);
     }
 
     private static IEnumerable<HidField> DescribeLayout(IntPtr pp)

@@ -46,9 +46,19 @@ public sealed class HidPowerDeviceDriver : IUpsDriver
     public Task ConnectAsync(CancellationToken ct)
     {
         _device = HidDevice.Open(_info);
-        if (!Native.HidD_GetPreparsedData(_device.Handle, out _preparsed))
-            throw new IOException("Cannot read the HID report descriptor");
-        _layout = HidPdcLayout.Build(_preparsed);
+        if (OperatingSystem.IsWindows())
+        {
+            if (!Native.HidD_GetPreparsedData(_device.Handle, out _preparsed))
+                throw new IOException("Cannot read the HID report descriptor");
+            _layout = HidPdcLayout.Build(_preparsed);
+        }
+        else
+        {
+            var dir = Hid.Linux.LinuxHidEnumerator.HidDirOf(_info.Path);
+            var bytes = dir is null ? null : Hid.Linux.LinuxHidEnumerator.ReadBytes(Path.Combine(dir, "report_descriptor"));
+            if (bytes is null || bytes.Length == 0) throw new IOException("Cannot read the HID report descriptor");
+            _layout = HidPdcLayout.Build(HidReportDescriptor.Parse(bytes));
+        }
         if (!_layout.LooksLikeUps)
             throw new NotSupportedException("HID device does not expose UPS battery/power usages");
         return Task.CompletedTask;
@@ -149,7 +159,7 @@ public sealed class HidPowerDeviceDriver : IUpsDriver
         if (_device is null || _layout is null) return result;
         foreach (var group in _layout.Fields.Where(f => includeConfig || !f.Key.Contains("config")).GroupBy(f => (f.ReportType, f.ReportId)))
         {
-            var length = group.Key.ReportType == Native.HIDP_REPORT_TYPE.Feature ? _layout.FeatureLength : _layout.InputLength;
+            var length = _layout.LengthOf(group.Key.ReportType, group.Key.ReportId);
             if (length <= 0) continue;
             var report = group.Key.ReportType == Native.HIDP_REPORT_TYPE.Feature
                 ? _device.GetFeature(group.Key.ReportId, length)
@@ -167,7 +177,7 @@ public sealed class HidPowerDeviceDriver : IUpsDriver
 
     public ValueTask DisposeAsync()
     {
-        if (_preparsed != IntPtr.Zero) Native.HidD_FreePreparsedData(_preparsed);
+        if (_preparsed != IntPtr.Zero && OperatingSystem.IsWindows()) Native.HidD_FreePreparsedData(_preparsed);
         _preparsed = IntPtr.Zero;
         _device?.Dispose();
         _device = null;
@@ -179,17 +189,92 @@ public sealed class HidPowerDeviceDriver : IUpsDriver
 internal sealed class HidPdcLayout
 {
     public sealed record Field(string Key, Native.HIDP_REPORT_TYPE ReportType, byte ReportId, ushort Page, ushort Usage,
-        ushort LinkCollection, bool IsButton, int UnitExponent);
+        ushort LinkCollection, bool IsButton, int UnitExponent)
+    {
+        /// <summary>Portable (Linux) layout: the descriptor item and element index the value comes from.</summary>
+        public HidReportDescriptor.Field? Item { get; init; }
+        public int Element { get; init; }
+    }
 
     public sealed record Value(long Raw, int UnitExponent);
 
     private readonly IntPtr _preparsed;
+    private readonly HidReportDescriptor? _descriptor;
     public List<Field> Fields { get; } = [];
     public int FeatureLength { get; private init; }
     public int InputLength { get; private init; }
     public bool LooksLikeUps => Fields.Any(f => f.Key is "charge" or "ac_present" or "discharging" or "bat.voltage" or "in.voltage");
 
     private HidPdcLayout(IntPtr preparsed) => _preparsed = preparsed;
+
+    private HidPdcLayout(HidReportDescriptor descriptor) => _descriptor = descriptor;
+
+    /// <summary>Buffer length for reading one report (including the report-ID byte).</summary>
+    public int LengthOf(Native.HIDP_REPORT_TYPE type, byte reportId)
+    {
+        if (_descriptor is not null)
+            return _descriptor.ReportLength(type == Native.HIDP_REPORT_TYPE.Feature
+                ? HidReportDescriptor.ReportKind.Feature : HidReportDescriptor.ReportKind.Input, reportId);
+        return type == Native.HIDP_REPORT_TYPE.Feature ? FeatureLength : InputLength;
+    }
+
+    /// <summary>Builds the layout from a raw report descriptor (Linux, or any platform without HidP_*).</summary>
+    public static HidPdcLayout Build(HidReportDescriptor rd)
+    {
+        var layout = new HidPdcLayout(rd)
+        {
+            FeatureLength = rd.ReportLength(HidReportDescriptor.ReportKind.Feature),
+            InputLength = rd.ReportLength(HidReportDescriptor.ReportKind.Input),
+        };
+        // Same order as on Windows: Feature reports first, then Input reports; the first occurrence of a key wins.
+        foreach (var kind in new[] { HidReportDescriptor.ReportKind.Feature, HidReportDescriptor.ReportKind.Input })
+        {
+            var type = kind == HidReportDescriptor.ReportKind.Feature ? Native.HIDP_REPORT_TYPE.Feature : Native.HIDP_REPORT_TYPE.Input;
+            foreach (var f in rd.Fields.Where(x => x.Kind == kind && !x.IsConstant))
+            {
+                var chain = f.Collections.Where(c => c.Page == HidPowerDeviceDriver.PagePower).Select(c => c.Usage).ToHashSet();
+                if (f.IsVariable)
+                {
+                    for (var e = 0; e < f.Count; e++)
+                    {
+                        if (f.UsageAt(e) is not { } u) continue;
+                        var key = Classify(u.Page, u.Usage, chain);
+                        if (key is null) continue;
+                        var exp = f.IsFlag ? 0 : f.UnitExponent;
+                        layout.Add(new Field(key, type, f.ReportId, u.Page, u.Usage, 0, f.IsFlag, exp) { Item = f, Element = e });
+                    }
+                }
+                else
+                {
+                    // Array: each element holds the index of an active usage (flags such as AC present, charging…).
+                    foreach (var u in f.Usages.Distinct())
+                    {
+                        var key = Classify(u.Page, u.Usage, chain);
+                        if (key is not null) layout.Add(new Field(key, type, f.ReportId, u.Page, u.Usage, 0, true, 0) { Item = f, Element = -1 });
+                    }
+                }
+            }
+        }
+        return layout;
+    }
+
+    private static Value? ReadPortable(Field f, byte[] report)
+    {
+        var item = f.Item!;
+        if (f.Element >= 0)
+        {
+            var raw = HidReportDescriptor.ReadElement(item, report, f.Element);
+            return raw is null ? null : new Value(raw.Value, f.UnitExponent);
+        }
+        var target = item.Usages.ToList().IndexOf((f.Page, f.Usage));
+        for (var e = 0; e < item.Count; e++)
+        {
+            var v = HidReportDescriptor.ReadElement(item, report, e);
+            if (v is null) return null;
+            if (v.Value - item.LogicalMin == target && v.Value != 0) return new Value(1, 0);
+        }
+        return new Value(0, 0);
+    }
 
     public static HidPdcLayout Build(IntPtr preparsed)
     {
@@ -307,6 +392,7 @@ internal sealed class HidPdcLayout
 
     public Value? Read(Field f, byte[] report)
     {
+        if (f.Item is not null) return ReadPortable(f, report);
         if (f.IsButton)
         {
             uint count = 64;
