@@ -1,0 +1,44 @@
+UPS MONITOR PENTRU LINUX – INSTALARE DE PE STICK
+TED Electric – www.tedelectric.eu
+================================================
+
+Merge pe: Ubuntu, Debian, Linux Mint, Raspberry Pi OS, Fedora, RHEL/Rocky/Alma,
+openSUSE, Arch/Manjaro – pe PC-uri obișnuite (64 de biți) și pe Raspberry Pi 2 sau mai nou.
+Nu este nevoie de internet și nici de alte programe.
+
+INSTALARE (3 pași)
+------------------
+1. Introduceți stick-ul în PC-ul cu Linux și conectați UPS-ul prin cablul USB.
+
+2. Deschideți folderul de pe stick, faceți clic dreapta pe un loc gol din fereastră
+   și alegeți „Deschide în terminal” (Open in Terminal).
+   (Pe un server fără ecran: sudo mount /dev/sdb1 /mnt && cd /mnt/UPS-Monitor-Linux )
+
+3. Scrieți comanda de mai jos și apăsați Enter, apoi introduceți parola:
+
+       sudo bash instaleaza.sh
+
+Scriptul recunoaște singur tipul de Linux și procesorul, oprește programele vechi de
+UPS care blochează UPS-ul (NUT – vă întreabă înainte), instalează și pornește serviciul,
+apoi afișează starea UPS-ului.
+
+DUPĂ INSTALARE
+--------------
+  upsmonitor status            starea UPS-ului
+  upsmonitor status --watch    starea, actualizată continuu (Ctrl+C pentru ieșire)
+  sudo upsmonitor diag         dacă UPS-ul nu apare: creează un fișier .tar.gz
+                               pe care îl trimiteți la TED Electric
+
+Monitorizarea pornește automat la fiecare pornire a PC-ului. La căderea curentului,
+PC-ul se oprește singur în siguranță după 5 minute pe baterie sau sub 30% baterie
+(cu avertisment cu 60 de secunde înainte).
+
+DEZINSTALARE
+------------
+  sudo bash dezinstaleaza.sh
+
+CONȚINUT
+--------
+  instaleaza.sh / dezinstaleaza.sh   scripturile de instalare
+  pachete/                           programul pentru fiecare tip de procesor și Linux
+  LINUX.md                           ghidul complet

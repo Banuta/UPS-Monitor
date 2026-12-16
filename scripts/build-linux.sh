@@ -3,6 +3,8 @@
 #   upsmonitor_<version>_amd64.deb  – PCs and servers (64-bit Intel/AMD)
 #   upsmonitor_<version>_arm64.deb  – Raspberry Pi 3/4/5/Zero 2 W with 64-bit OS, other ARM64
 #   upsmonitor_<version>_armhf.deb  – Raspberry Pi with 32-bit OS
+#   upsmonitor-<version>-linux-<arch>.tar.gz – the same program for distributions without dpkg
+#                                              (Fedora, RHEL, openSUSE, Arch…), installed by instaleaza.sh
 # Self-contained: .NET does not need to be installed on the target machine.
 # Needs: .NET 10 SDK, dpkg-deb.   Usage: scripts/build-linux.sh [amd64 arm64 armhf]
 set -euo pipefail
@@ -35,6 +37,14 @@ for arch in "${archs[@]}"; do
         "$root/packaging/linux/debian/control" > "$stage/DEBIAN/control"
     chmod 755 "$app/upsmonitor"
     dpkg-deb --root-owner-group --build "$stage" "$out/upsmonitor_${version}_${arch}.deb" >/dev/null
+    # Generic archive: program + systemd unit + guide, for any Linux with glibc and systemd
+    gen="$out/gen-$arch/upsmonitor"
+    mkdir -p "$gen"
+    cp -a "$app/." "$gen/"
+    install -m 644 "$root/packaging/linux/upsmonitor.service" "$gen/upsmonitor.service"
+    install -m 644 "$root/docs/LINUX.md" "$gen/LINUX.md"
+    tar -C "$out/gen-$arch" --owner=0 --group=0 -czf "$out/upsmonitor-${version}-linux-${arch}.tar.gz" upsmonitor
+    rm -rf "$out/gen-$arch"
     rm -rf "$stage"
-    echo "gata: $out/upsmonitor_${version}_${arch}.deb"
+    echo "gata: $out/upsmonitor_${version}_${arch}.deb + upsmonitor-${version}-linux-${arch}.tar.gz"
 done
