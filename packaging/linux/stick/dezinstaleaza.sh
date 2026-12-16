@@ -14,6 +14,7 @@ else
     fi
     pkill -f '/opt/upsmonitor/upsmonitor daemon' >/dev/null 2>&1 || true
     rm -rf /opt/upsmonitor
+    rm -f /usr/share/applications/upsmonitor.desktop /usr/share/icons/hicolor/256x256/apps/upsmonitor.png
     [ "$(readlink /usr/local/bin/upsmonitor 2>/dev/null)" = /opt/upsmonitor/upsmonitor ] && rm -f /usr/local/bin/upsmonitor
     [ "$(readlink /usr/bin/upsmonitor 2>/dev/null)" = /opt/upsmonitor/upsmonitor ] && rm -f /usr/bin/upsmonitor
     [ "$all" = 1 ] && rm -rf /var/lib/upsmonitor

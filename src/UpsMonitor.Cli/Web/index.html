@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UPS Monitor – TED Electric</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root {
+  --cyan: #00AFF0; --charcoal: #363435; --accent: #0096D1;
+  --bg: #F3F4F6; --surface: #FFFFFF; --border: #E3E5E8; --text: #2A292A; --muted: #6E7278;
+  --side-muted: #7C8086; --side-line: #E6E8EB; --side-sel: #E5F6FD; --side-hover: #F2F4F6;
+  --track: #E7E9EC; --grid: #EFF1F3;
+  --green: #1F9D55; --orange: #D9480F; --red: #C92A2A; --purple: #862E9C; --gray: #68727D;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.45 "Segoe UI", "Noto Sans", Ubuntu, Cantarell, "DejaVu Sans", sans-serif; color: var(--text); background: var(--bg); }
+button { font: inherit; }
+.app { display: grid; grid-template-columns: 290px 1fr; height: 100vh; }
+@media (max-width: 860px) { .app { grid-template-columns: 1fr; height: auto; } aside { max-height: none; } }
+
+/* sidebar */
+aside { background: var(--surface); border-right: 1px solid var(--side-line); display: flex; flex-direction: column; min-height: 0; }
+.brand { padding: 24px 24px 18px; border-bottom: 1px solid var(--side-line); }
+.brand img { width: 100%; max-width: 240px; display: block; margin-bottom: 18px; }
+.brand .name { border-left: 3px solid var(--cyan); padding-left: 9px; }
+.brand .name b { display: block; font-size: 17px; font-weight: 600; color: var(--charcoal); }
+.brand .name span { font-size: 12px; color: var(--side-muted); }
+.side-scroll { flex: 1; overflow: auto; min-height: 0; }
+.caption { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--side-muted); text-transform: uppercase; padding: 16px 24px 6px; }
+.dev { display: flex; gap: 12px; align-items: center; padding: 11px 24px; cursor: pointer; border-left: 3px solid transparent; width: 100%; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 0; color: inherit; }
+.dev:hover { background: var(--side-hover); }
+.dev.sel { background: var(--side-sel); border-left-color: var(--cyan); }
+.dev .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.dev .t { min-width: 0; flex: 1; }
+.dev .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev .t span { font-size: 12px; color: var(--side-muted); }
+.dev .pct { font-weight: 600; font-size: 13px; color: var(--muted); }
+.empty-side { padding: 8px 24px 12px; color: var(--side-muted); font-size: 13px; }
+.events { padding: 0 16px 12px 24px; }
+.ev { display: grid; grid-template-columns: 8px 1fr; gap: 9px; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 12.5px; }
+.ev i { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; }
+.ev small { display: block; color: var(--side-muted); font-size: 11.5px; }
+.footer { border-top: 1px solid var(--side-line); padding: 14px 24px 16px; }
+.footer a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.footer a:hover { text-decoration: underline; }
+.footer .ver { font-size: 11.5px; color: var(--side-muted); margin-top: 6px; }
+
+/* main */
+main { overflow: auto; min-width: 0; }
+.banner { margin: 16px 20px 0; padding: 14px 18px; border-radius: 10px; display: flex; gap: 14px; align-items: center; font-weight: 600; }
+.banner.warn { background: #FDEBE3; color: var(--orange); border: 1px solid #F6C9B4; }
+.banner.off { background: #FBE9E9; color: var(--red); border: 1px solid #F1C3C3; }
+.banner .grow { flex: 1; }
+.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px 14px; display: flex; gap: 20px; align-items: flex-start; }
+.header .l { flex: 1; min-width: 0; }
+.header h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { display: inline-block; color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; padding: 3px 10px; border-radius: 99px; margin-right: 10px; vertical-align: middle; }
+.header .detail { color: var(--muted); vertical-align: middle; }
+.header .r { text-align: right; white-space: nowrap; }
+.header .r b { display: block; font-weight: 600; }
+.header .r span { color: var(--muted); font-size: 12.5px; }
+.tabs { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; }
+.tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 12px 12px 10px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--text); }
+.tab.sel { color: var(--accent); border-bottom-color: var(--accent); }
+.tab:focus-visible, .btn:focus-visible, .dev:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.page { padding: 20px; display: none; }
+.page.sel { display: block; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
+.card h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
+.cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.top { display: grid; grid-template-columns: 260px 1fr; gap: 14px; }
+@media (max-width: 1050px) { .top { grid-template-columns: 1fr; } }
+.ring { display: flex; flex-direction: column; align-items: center; }
+.ring svg { width: 190px; height: 190px; margin-top: 10px; }
+.ring .note { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.flow svg { width: 100%; height: auto; max-height: 330px; display: block; }
+.alarm { margin-top: 14px; font-weight: 600; }
+.alarm.bad { background: #FBE9E9; border-color: #F1C3C3; color: var(--red); }
+.alarm.ok { color: var(--green); }
+.alarm.none { color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+@media (max-width: 1050px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { border-left-width: 4px; }
+.tile .v { font-size: 26px; font-weight: 600; margin-top: 4px; }
+.tile .v small { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.tile .n { color: var(--muted); font-size: 12.5px; }
+.tile.dim .v { color: #A4A8AE; }
+.chart { margin-bottom: 14px; }
+.chart svg { width: 100%; height: 190px; display: block; }
+.legend { font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 12px; vertical-align: -1px; }
+.cmd { display: flex; gap: 18px; align-items: center; margin-top: 12px; }
+.cmd .t { flex: 1; }
+.cmd .t b { display: block; font-weight: 600; margin-bottom: 4px; }
+.cmd .t span { color: var(--muted); font-size: 13px; }
+.btn { border: 0; border-radius: 7px; padding: 9px 16px; font-weight: 600; color: #fff; background: var(--accent); cursor: pointer; white-space: nowrap; }
+.btn.risky { background: var(--orange); }
+.btn.light { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.btn:disabled { opacity: .5; cursor: default; }
+.cmdstatus { margin-top: 10px; font-weight: 600; }
+table.det { border-collapse: collapse; width: 100%; }
+table.det td { padding: 6px 0; vertical-align: top; border-bottom: 1px solid var(--grid); }
+table.det td:first-child { color: var(--muted); width: 230px; padding-right: 16px; }
+table.det td:last-child { font-weight: 600; word-break: break-word; }
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 60vh; color: var(--muted); padding: 30px; }
+.empty b { font-size: 20px; color: var(--text); margin-bottom: 8px; }
+.unk { margin: 0 20px 20px; }
+.unk li { margin: 4px 0; }
+.offline { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); background: var(--red); color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 600; display: none; z-index: 10; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+dialog { border: 0; border-radius: 12px; padding: 22px 24px; max-width: 480px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+dialog::backdrop { background: rgba(30,30,30,.35); }
+dialog h3 { margin: 0 0 10px; font-size: 17px; }
+dialog p { margin: 0 0 18px; color: var(--muted); }
+dialog .row { display: flex; justify-content: flex-end; gap: 10px; }
+@media (prefers-reduced-motion: no-preference) { .ringbar { transition: stroke-dasharray .4s ease; } }
+</style>
+</head>
+<body>
+<div class="offline" id="offline">Serviciul UPS Monitor nu răspunde. Porniți-l: sudo systemctl start upsmonitor</div>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <img src="/logo.png" alt="TED Electric">
+      <div class="name"><b>UPS Monitor</b><span>Monitorizare surse UPS</span></div>
+    </div>
+    <div class="side-scroll">
+      <div class="caption">UPS-uri conectate</div>
+      <div id="devlist"></div>
+      <div class="caption">Jurnal evenimente</div>
+      <div class="events" id="events"></div>
+    </div>
+    <div class="footer">
+      <div class="cap" style="margin-bottom:6px">Service și suport</div>
+      <a href="https://www.tedelectric.eu" target="_blank" rel="noopener">↗&nbsp; www.tedelectric.eu</a>
+      <div class="ver" id="ver"></div>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+
+<dialog id="confirm">
+  <h3 id="cTitle"></h3>
+  <p id="cText"></p>
+  <div class="row">
+    <button class="btn light" id="cNo" autofocus>Nu</button>
+    <button class="btn" id="cYes">Da</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+let state = null, selected = null, tab = 0, busy = false, cmdStatus = null;
+const history = {};   // upsId -> {t:[], in:[], out:[], pct:[], bv:[]}
+const tabs = ["Prezentare generală", "Date în timp real", "Comenzi", "Detalii tehnice"];
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "style") e.setAttribute("style", v);
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+const NS = "http://www.w3.org/2000/svg";
+function s(tag, attrs, ...kids) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  for (const c of kids.flat(Infinity)) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    state = await r.json();
+    document.getElementById("offline").style.display = "none";
+    record();
+    render();
+  } catch (e) {
+    document.getElementById("offline").style.display = "block";
+  }
+}
+
+function record() {
+  const cut = Date.now() - 16 * 60 * 1000;
+  for (const u of state.ups) {
+    if (u.sampleTime == null) continue;
+    const hs = history[u.id] ||= { t: [], in: [], out: [], pct: [], bv: [] };
+    if (hs.t.length && hs.t[hs.t.length - 1] === u.sampleTime) continue;
+    hs.t.push(u.sampleTime); hs.in.push(u.inputVoltage); hs.out.push(u.outputVoltage); hs.pct.push(u.chargePercent); hs.bv.push(u.batteryVoltage);
+    while (hs.t.length && hs.t[0] < cut) for (const k of Object.keys(hs)) hs[k].shift();
+  }
+}
+
+function render() {
+  document.getElementById("ver").textContent = `UPS Monitor ${state.version} · ${state.time}`;
+  document.title = `UPS Monitor – ${state.overall}`;
+  if (!state.ups.some(u => u.id === selected)) selected = state.ups.length ? state.ups[0].id : null;
+
+  const list = document.getElementById("devlist");
+  list.replaceChildren(...(state.ups.length ? state.ups.map(u => h("button", { class: "dev" + (u.id === selected ? " sel" : ""), onclick: () => { selected = u.id; cmdStatus = null; render(); } },
+      h("span", { class: "dot", style: `background:${u.color}` }),
+      h("span", { class: "t" }, h("b", {}, u.name), h("span", {}, u.status)),
+      u.batteryPercent != null ? h("span", { class: "pct" }, u.batteryPercent + "%") : null))
+    : [h("div", { class: "empty-side" }, "Niciun UPS conectat.")]),
+    ...state.unknown.map(d => h("div", { class: "dev" }, h("span", { class: "dot", style: "background:#68727D" }),
+      h("span", { class: "t" }, h("b", {}, `USB ${d.vidPid} ${d.product}`), h("span", {}, d.status)))));
+
+  document.getElementById("events").replaceChildren(...(state.events.length
+    ? state.events.slice(0, 40).map(e => h("div", { class: "ev" }, h("i", { style: `background:${e.color}` }), h("div", {}, h("small", {}, e.time), e.message)))
+    : [h("div", { class: "empty-side" }, "Niciun eveniment.")]));
+
+  const main = document.getElementById("main");
+  const keepScroll = main.scrollTop;
+  const kids = [];
+  const sd = state.shutdown;
+  if (sd.pending) {
+    kids.push(h("div", { class: "banner warn", role: "alert" },
+      h("span", { class: "grow" }, `${sd.dryRun ? "MOD TEST – " : ""}PC-ul se oprește în ${sd.secondsLeft} s (la ${sd.deadline}): ${sd.reason || ""}`),
+      h("button", { class: "btn risky", onclick: cancelShutdown }, "Anulează oprirea")));
+  } else if (sd.cancelledByUser) {
+    kids.push(h("div", { class: "banner off" }, "Oprirea PC-ului a fost anulată de utilizator (până la revenirea curentului)."));
+  }
+
+  const u = state.ups.find(x => x.id === selected);
+  if (!u) {
+    kids.push(h("div", { class: "empty" }, h("b", {}, "Niciun UPS conectat"),
+      "Conectează cablul USB al UPS-ului. UPS-ul este detectat automat în câteva secunde.",
+      h("div", { style: "margin-top:14px" }, "Dacă nu apare, rulați în terminal: ", h("code", {}, "sudo upsmonitor diag"), " și trimiteți fișierul creat la TED Electric.")));
+    if (state.unknown.length) kids.push(h("div", { class: "card unk" }, h("h2", {}, "Dispozitive USB nerecunoscute"),
+      h("ul", {}, state.unknown.map(d => h("li", {}, `USB ${d.vidPid} „${d.product}” – ${d.status}`, d.report ? ` (raport: ${d.report})` : "")))));
+    main.replaceChildren(...kids);
+    return;
+  }
+
+  kids.push(h("div", { class: "header" },
+    h("div", { class: "l" }, h("h1", {}, u.name), h("span", { class: "pill", style: `background:${u.color}` }, u.status), h("span", { class: "detail" }, u.detail)),
+    h("div", { class: "r" }, h("b", {}, u.lastReading), h("span", {}, u.since))));
+  kids.push(h("div", { class: "tabs", role: "tablist" }, tabs.map((t, i) =>
+    h("button", { class: "tab" + (i === tab ? " sel" : ""), role: "tab", "aria-selected": i === tab ? "true" : "false", onclick: () => { tab = i; render(); } }, t))));
+  kids.push(h("div", { class: "page" + (tab === 0 ? " sel" : "") }, overview(u)));
+  kids.push(h("div", { class: "page" + (tab === 1 ? " sel" : "") }, tab === 1 ? live(u) : null));
+  kids.push(h("div", { class: "page" + (tab === 2 ? " sel" : "") }, commands(u)));
+  kids.push(h("div", { class: "page" + (tab === 3 ? " sel" : "") }, details(u)));
+  main.replaceChildren(...kids);
+  main.scrollTop = keepScroll;
+}
+
+function overview(u) {
+  const pct = u.batteryPercent, C = 2 * Math.PI * 78;
+  const ring = s("svg", { viewBox: "0 0 190 190", role: "img", "aria-label": pct == null ? "acumulator indisponibil" : `acumulator ${pct}%` },
+    s("circle", { cx: 95, cy: 95, r: 78, fill: "none", stroke: "#E7E9EC", "stroke-width": 16 }),
+    pct == null ? null : s("circle", { class: "ringbar", cx: 95, cy: 95, r: 78, fill: "none", stroke: u.batteryColor, "stroke-width": 16, "stroke-linecap": "round",
+      "stroke-dasharray": `${C * pct / 100} ${C}`, transform: "rotate(-90 95 95)" }),
+    s("text", { x: 95, y: 104, "text-anchor": "middle", "font-size": pct == null ? 16 : 36, "font-weight": 600, fill: pct == null ? "#68727D" : "#2A292A" }, pct == null ? "indisponibil" : pct + "%"));
+  return [
+    h("div", { class: "top" },
+      h("div", { class: "card ring" }, h("div", { class: "cap", style: "align-self:flex-start" }, "Acumulator"), ring, h("div", { class: "note" }, u.batteryNote)),
+      h("div", { class: "card flow" }, h("div", { class: "cap" }, "Flux de energie"), flow(u))),
+    h("div", { class: "card alarm " + (!u.hasData ? "none" : u.alarms.length ? "bad" : "ok") }, (u.hasData ? (u.alarms.length ? "⚠  " : "✓  ") : "") + u.alarmText),
+    h("div", { class: "tiles" }, u.tiles.map(t => h("div", { class: "card tile" + (t.dim ? " dim" : ""), style: `border-left-color:${t.accent}` },
+      h("div", { class: "cap" }, t.caption), h("div", { class: "v" }, t.value, t.unit ? h("small", {}, t.unit) : null), h("div", { class: "n" }, t.note)))),
+  ];
+}
+
+function flow(u) {
+  const m = u.flowMode, on = "#1F9D55", bat = "#D9480F", byp = "#C28A00", off = "#D5D8DC";
+  const inLine = ["Mains", "Avr", "Test"].includes(m) ? on : m === "Bypass" ? byp : off;
+  const batLine = m === "Battery" || m === "Test" ? bat : ["Mains", "Avr"].includes(m) ? "#9BD3B1" : off;
+  const outLine = ["Mains", "Avr", "Battery", "Test"].includes(m) ? (m === "Battery" ? bat : on) : m === "Bypass" ? byp : off;
+  const box = (x, y, title, value, color) => s("g", {},
+    s("rect", { x, y, width: 190, height: 78, rx: 10, fill: "#fff", stroke: color === off ? "#E3E5E8" : color, "stroke-width": 2 }),
+    s("text", { x: x + 95, y: y + 28, "text-anchor": "middle", "font-size": 13, "font-weight": 600, fill: "#6E7278" }, title),
+    ...valueLines(value).map((t, i, all) => s("text", { x: x + 95, y: y + (all.length > 1 ? 49 + i * 18 : 56), "text-anchor": "middle",
+      "font-size": all.length > 1 ? 13.5 : 15, "font-weight": 600, fill: "#2A292A" }, t)));
+  // "229,8 V · 50,0 Hz · sarcină 23 %" does not fit one line of a 190 px box: two parts per line.
+  const valueLines = v => { const p = String(v).split(" · "); return p.length > 2 ? [p.slice(0, 2).join(" · "), p.slice(2).join(" · ")] : [v]; };
+  const line = (x1, y1, x2, y2, color) => s("line", { x1, y1, x2, y2, stroke: color, "stroke-width": 5, "stroke-linecap": "round" });
+  return s("svg", { viewBox: "0 0 760 300", role: "img", "aria-label": "flux de energie" },
+    line(210, 80, 285, 80, inLine), line(475, 80, 550, 80, outLine), line(380, 120, 380, 190, batLine),
+    box(20, 41, "REȚEA", u.flowInput, inLine),
+    s("rect", { x: 285, y: 30, width: 190, height: 100, rx: 12, fill: "#E5F6FD", stroke: "#00AFF0", "stroke-width": 2 }),
+    s("text", { x: 380, y: 74, "text-anchor": "middle", "font-size": 18, "font-weight": 700, fill: "#363435" }, "UPS"),
+    s("text", { x: 380, y: 100, "text-anchor": "middle", "font-size": 13, fill: "#6E7278" }, u.status),
+    box(550, 41, "CONSUMATORI", u.flowOutput, outLine),
+    box(285, 190, "ACUMULATOR", u.flowBattery, batLine));
+}
+
+function live(u) {
+  const hs = history[u.id] || { t: [], in: [], out: [], pct: [], bv: [] };
+  const note = h("p", { class: "legend", style: "margin:0 0 12px" }, "Ultimele 16 minute de la deschiderea ferestrei, câte un punct la fiecare citire nouă.");
+  return [note,
+    chart("Tensiune rețea și ieșire (V)", hs.t, [["Rețea", "#0096D1", hs.in], ["Ieșire", "#1F9D55", hs.out]]),
+    chart("Încărcare acumulator (%)", hs.t, [["Încărcare", "#1F9D55", hs.pct]], 0, 100),
+    chart("Tensiune acumulator (V)", hs.t, [["Acumulator", "#D9480F", hs.bv]])];
+}
+
+function chart(title, t, series, fmin, fmax) {
+  const W = 900, H = 190, L = 46, R = 10, T = 10, B = 26;
+  const vals = series.flatMap(x => x[2]).filter(v => v != null);
+  const card = h("div", { class: "card chart" }, h("h2", {}, title, h("span", { class: "legend" }, series.map(x => [h("i", { style: `background:${x[1]}` }), x[0]]))));
+  if (t.length < 2 || !vals.length) { card.append(h("div", { class: "legend", style: "padding:30px 0" }, "Se adună date… (apar după câteva citiri)")); return card; }
+  let lo = fmin ?? Math.min(...vals), hi = fmax ?? Math.max(...vals);
+  if (hi - lo < 1) { lo -= 1; hi += 1; } const pad = fmin == null ? (hi - lo) * .15 : 0; lo -= pad; hi += pad;
+  const t0 = t[0], t1 = t[t.length - 1];
+  const X = v => L + (W - L - R) * (v - t0) / Math.max(1, t1 - t0), Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none" });
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, y = Y(v);
+    svg.append(s("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#EFF1F3" }), s("text", { x: L - 6, y: y + 4, "text-anchor": "end", "font-size": 11, fill: "#6E7278" }, v.toFixed(hi - lo < 10 ? 1 : 0).replace(".", ",")));
+  }
+  const fmt = ms => new Date(ms).toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  svg.append(s("text", { x: L, y: H - 6, "font-size": 11, fill: "#6E7278" }, fmt(t0)), s("text", { x: W - R, y: H - 6, "text-anchor": "end", "font-size": 11, fill: "#6E7278" }, fmt(t1)));
+  for (const [, color, data] of series) {
+    let d = "", pen = false;
+    data.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + X(t[i]).toFixed(1) + " " + Y(v).toFixed(1); pen = true; });
+    svg.append(s("path", { d, fill: "none", stroke: color, "stroke-width": 2.2, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+  }
+  card.append(svg);
+  return card;
+}
+
+function commands(u) {
+  const intro = h("div", { class: "card" }, h("h2", {}, "Comenzi către UPS"),
+    h("div", { style: "color:var(--muted)" }, "Sunt afișate numai comenzile verificate pe acest tip de UPS. Fiecare comandă cere confirmare (butonul implicit este „Nu”) și este trecută în jurnalul de evenimente."),
+    cmdStatus ? h("div", { class: "cmdstatus", style: `color:${cmdStatus.color}` }, cmdStatus.text) : null);
+  if (!u.commands.length) return [intro, h("div", { class: "card cmd" }, h("span", { style: "color:var(--muted)" }, "Pentru acest UPS nu există comenzi verificate (sau UPS-ul nu este conectat acum)."))];
+  return [intro, ...u.commands.map(c => {
+    let title = c.title, button = c.button;
+    if (c.id === "BeeperToggle") {
+      title = u.beeperState === "on" ? "Avertizor sonor: PORNIT" : u.beeperState === "off" ? "Avertizor sonor: OPRIT" : "Avertizor sonor: stare indisponibilă";
+      button = u.beeperState === "on" ? "Oprește avertizorul" : u.beeperState === "off" ? "Pornește avertizorul" : "Comută avertizorul";
+    }
+    return h("div", { class: "card cmd" }, h("div", { class: "t" }, h("b", { style: c.id === "BeeperToggle" && u.beeperState === "on" ? "color:var(--green)" : null }, title), h("span", {}, c.text)),
+      h("button", { class: "btn" + (c.risky ? " risky" : ""), disabled: busy, onclick: () => runCommand(u, c, button) }, button));
+  })];
+}
+
+function details(u) {
+  return h("div", { class: "card" }, h("h2", {}, "Detalii tehnice"),
+    h("table", { class: "det" }, h("tbody", {}, u.details.map(d => h("tr", {}, h("td", {}, d.name), h("td", {}, d.value))))));
+}
+
+function confirmBox(title, text, risky) {
+  const dlg = document.getElementById("confirm");
+  document.getElementById("cTitle").textContent = title;
+  document.getElementById("cText").textContent = text;
+  document.getElementById("cYes").className = "btn" + (risky ? " risky" : "");
+  return new Promise(resolve => {
+    const done = v => { dlg.close(); resolve(v); };
+    document.getElementById("cNo").onclick = () => done(false);
+    document.getElementById("cYes").onclick = () => done(true);
+    dlg.oncancel = () => resolve(false);
+    dlg.showModal();
+    document.getElementById("cNo").focus();
+  });
+}
+
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-UPS-Monitor": "1" }, body: JSON.stringify(body || {}) });
+  return r.json();
+}
+
+async function runCommand(u, c, button) {
+  if (busy) return;
+  let text = c.text;
+  if (c.id === "BeeperToggle" && u.beeperState === "on") text = "Avertizorul sonor al UPS-ului este acum PORNIT. După comandă, UPS-ul nu va mai bipăi.";
+  if (c.id === "BeeperToggle" && u.beeperState === "off") text = "Avertizorul sonor al UPS-ului este acum OPRIT. După comandă, UPS-ul va bipăi din nou la evenimente (de exemplu când trece pe baterie).";
+  if (!await confirmBox(button + "?", text, c.risky)) return;
+  busy = true; cmdStatus = { color: "var(--muted)", text: `Se trimite „${button}”…` }; render();
+  try {
+    const r = await post("/api/command", { upsId: u.id, command: c.id });
+    cmdStatus = { color: r.sent ? "var(--green)" : "var(--red)", text: `${new Date().toLocaleTimeString("ro-RO")} – „${button}”: ${r.message}` };
+  } catch (e) {
+    cmdStatus = { color: "var(--red)", text: `„${button}” nu a fost trimisă: serviciul nu răspunde.` };
+  } finally { busy = false; render(); }
+}
+
+async function cancelShutdown() {
+  try { await post("/api/cancel-shutdown"); } catch (e) {}
+  poll();
+}
+
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>

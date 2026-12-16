@@ -49,11 +49,49 @@ internal static class ServiceCommands
                           (settings.Shutdown.DryRun ? " (MOD TEST: nu oprește)" : ""));
         try
         {
+            // Linux: the window is a page served by the service (127.0.0.1 only), next to the pipe the commands use.
+            var web = OperatingSystem.IsWindows() ? Task.CompletedTask : new Web.WebServer(engine).RunAsync(cts.Token);
             await new PipeServer(engine).RunAsync(cts.Token);
+            await web;
         }
         catch (OperationCanceledException) { }
         Console.WriteLine("UPS Monitor oprit.");
         return 0;
+    }
+
+    /// <summary>Opens the window (the service's local page) in an app-style browser window, else the default browser.</summary>
+    public static async Task<int> GuiAsync()
+    {
+        var url = Web.WebServer.Url;
+        if (!await IsServiceRunningAsync())
+        {
+            Console.Error.WriteLine("Serviciul UPS Monitor nu rulează, deci fereastra nu are de unde lua datele.");
+            Console.Error.WriteLine("Porniți-l cu: sudo systemctl enable --now upsmonitor   (jurnal: journalctl -u upsmonitor)");
+            TryOpen("xdg-open", url);   // the page itself explains that the service does not answer
+            return 1;
+        }
+        // Chromium-family browsers show the page as its own window (no tabs or address bar), like a desktop app.
+        foreach (var b in new[] { "chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave-browser", "microsoft-edge" })
+            if (TryOpen(b, $"--app={url}", "--new-window")) { Console.WriteLine($"UPS Monitor: {url}"); return 0; }
+        foreach (var b in new[] { "xdg-open", "firefox", "sensible-browser", "x-www-browser" })
+            if (TryOpen(b, url)) { Console.WriteLine($"UPS Monitor: {url}"); return 0; }
+        Console.WriteLine($"Deschideți în browser adresa: {url}");
+        return 0;
+    }
+
+    private static bool TryOpen(string program, params string[] args)
+    {
+        var path = (Environment.GetEnvironmentVariable("PATH") ?? "/usr/local/bin:/usr/bin:/bin").Split(':')
+            .Select(d => Path.Combine(d, program)).FirstOrDefault(File.Exists);
+        if (path is null) return false;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(psi);
+            return p is not null;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; }
     }
 
     public static async Task<PipeClient?> ConnectAsync()

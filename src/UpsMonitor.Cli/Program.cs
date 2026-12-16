@@ -33,6 +33,8 @@ switch (command)
         return await UpsMonitor.Cli.ServiceCommands.CommandAsync(args);
     case "cancel-shutdown" or "anuleaza-oprirea":
         return await UpsMonitor.Cli.ServiceCommands.CancelShutdownAsync();
+    case "gui" or "interfata" or "fereastra" when !OperatingSystem.IsWindows():
+        return await UpsMonitor.Cli.ServiceCommands.GuiAsync();
     case "diag" when !OperatingSystem.IsWindows():
         return await UpsMonitor.Cli.LinuxDiag.RunAsync(args);
     case "--version" or "version":
@@ -124,7 +126,10 @@ if (command is not "scan")
     Console.WriteLine($"  {exe} command [nr] X       comandă către UPS: beeper | test | intretinere | anulare (cu confirmare)");
     Console.WriteLine($"  {exe} cancel-shutdown      anulează oprirea programată a PC-ului");
     if (!OperatingSystem.IsWindows())
+    {
+        Console.WriteLine($"  {exe} gui                  deschide fereastra UPS Monitor (adresa {UpsMonitor.Cli.Web.WebServer.Url})");
         Console.WriteLine($"  {exe} diag [dir]           diagnostic complet (USB, drivere, NUT, drepturi) într-o arhivă de trimis la service");
+    }
     Console.WriteLine($"  {exe} scan                 detectează UPS-urile conectate (nu trimite nimic)");
     Console.WriteLine($"  {exe} scan --probe         citește și valorile (doar interogări de citire)");
     Console.WriteLine($"  {exe} scan --all           arată și dispozitivele care nu sunt UPS");

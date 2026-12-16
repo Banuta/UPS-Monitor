@@ -171,9 +171,22 @@ public static class LinuxHidEnumerator
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>
+    /// Reads a whole file until end of file. Not File.ReadAllBytes: sysfs binary attributes such as report_descriptor
+    /// announce a fixed size (4096) but return fewer bytes, which File.ReadAllBytes treats as an error.
+    /// </summary>
     internal static byte[]? ReadBytes(string path)
     {
-        try { return File.Exists(path) ? File.ReadAllBytes(path) : null; }
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 1, FileOptions.None);
+            using var ms = new MemoryStream();
+            var buffer = new byte[4096];
+            int n;
+            while ((n = fs.Read(buffer, 0, buffer.Length)) > 0) ms.Write(buffer, 0, n);
+            return ms.ToArray();
+        }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
     }

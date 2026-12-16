@@ -2,6 +2,9 @@
 set -e
 if [ "$1" = "configure" ]; then
     mkdir -p /var/lib/upsmonitor
+    # Menu entry "UPS Monitor": refresh the menus and icons (best effort, not on every desktop)
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
         systemctl enable upsmonitor.service >/dev/null 2>&1 || true
@@ -18,7 +21,8 @@ if [ "$1" = "configure" ]; then
         fi
     done
     echo ""
-    echo "UPS Monitor instalat. Starea UPS-ului:  upsmonitor status"
+    echo "UPS Monitor instalat. Fereastra: meniul de aplicații → „UPS Monitor” (sau: upsmonitor gui)"
+    echo "Starea UPS-ului în terminal:           upsmonitor status"
     echo "Diagnostic (dacă UPS-ul nu apare):     sudo upsmonitor diag"
 fi
 exit 0

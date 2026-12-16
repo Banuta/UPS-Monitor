@@ -4,15 +4,17 @@
 # Recunoaște singur procesorul (PC obișnuit / Raspberry Pi) și tipul de Linux:
 #   Ubuntu, Debian, Mint, Raspberry Pi OS… → pachetul .deb
 #   Fedora, RHEL, Rocky, Alma, CentOS, openSUSE, Arch, Manjaro… → arhiva generică
-# Opțiuni: --generic (forțează arhiva generică), --da (răspunde „da” la întrebări)
+# Opțiuni: --generic (forțează arhiva generică), --da (răspunde „da” la întrebări), --fara-fereastra
 set -u
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-yes=0; force_generic=0
+yes=0; force_generic=0; open_window=1; session=""
 for a in "$@"; do
     case "$a" in
         --da|--yes|-y) yes=1 ;;
         --generic) force_generic=1 ;;
+        --fara-fereastra) open_window=0 ;;
+        --sesiune=*) session="${a#--sesiune=}" ;;
     esac
 done
 
@@ -30,7 +32,8 @@ say ""
 if [ "$(id -u)" -ne 0 ]; then
     if command -v sudo >/dev/null 2>&1; then
         say "Este nevoie de drepturi de administrator – introduceți parola utilizatorului:"
-        exec sudo bash "${BASH_SOURCE[0]}" "$@"
+        # sudo clears the desktop variables: they are passed on so the window can open at the end for this user.
+        exec sudo bash "${BASH_SOURCE[0]}" "$@" "--sesiune=$(id -u)|${DISPLAY:-}|${WAYLAND_DISPLAY:-}|${XDG_RUNTIME_DIR:-}"
     fi
     fail "Rulați ca administrator:  su -c 'bash $here/instaleaza.sh'"
 fi
@@ -117,6 +120,14 @@ else
         systemctl enable upsmonitor >/dev/null 2>&1 || true
         systemctl restart upsmonitor || warn "Serviciul nu a pornit: journalctl -u upsmonitor"
     fi
+    # Window: applications-menu entry "UPS Monitor"
+    if [ -f /opt/upsmonitor/upsmonitor.desktop ]; then
+        mkdir -p /usr/share/applications /usr/share/icons/hicolor/256x256/apps
+        sed 's#^Exec=upsmonitor#Exec=/opt/upsmonitor/upsmonitor#' /opt/upsmonitor/upsmonitor.desktop > /usr/share/applications/upsmonitor.desktop
+        install -m 644 /opt/upsmonitor/upsmonitor.png /usr/share/icons/hicolor/256x256/apps/upsmonitor.png
+        command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications || true
+        command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
+    fi
     ok "Program instalat în /opt/upsmonitor"
 fi
 
@@ -135,13 +146,26 @@ if [ "$has_systemd" = 1 ]; then
     sleep 6
     say ""
     upsmonitor status || true
+    # Opens the window on the desktop of the user who started the installer (not as root).
+    if [ "$open_window" = 1 ] && systemctl is-active --quiet upsmonitor; then
+        IFS='|' read -r s_uid s_display s_wayland s_runtime <<< "$session"
+        if [ -z "$session" ] && [ -n "${SUDO_UID:-}" ]; then s_uid="$SUDO_UID"; s_runtime="/run/user/$SUDO_UID"; s_display=":0"; fi
+        if [ -n "${s_uid:-}" ] && [ "$s_uid" != 0 ] && { [ -n "${s_display:-}" ] || [ -n "${s_wayland:-}" ]; }; then
+            say ""
+            ok "Deschid fereastra UPS Monitor…"
+            sudo -u "#$s_uid" env DISPLAY="$s_display" WAYLAND_DISPLAY="$s_wayland" XDG_RUNTIME_DIR="$s_runtime" \
+                DBUS_SESSION_BUS_ADDRESS="unix:path=$s_runtime/bus" upsmonitor gui >/dev/null 2>&1 &
+        fi
+    fi
 else
     warn "Porniți monitorizarea manual (de ex. din /etc/rc.local):  /opt/upsmonitor/upsmonitor daemon &"
 fi
 
 say ""
 say "=== Gata ==="
-say "  Starea UPS-ului oricând:      upsmonitor status"
+say "  Fereastra UPS Monitor:        meniul de aplicații → „UPS Monitor” (sau comanda: upsmonitor gui)"
+say "                                adresa în browser: http://127.0.0.1:8484"
+say "  Starea UPS-ului în terminal:  upsmonitor status"
 say "  Dacă UPS-ul nu apare:         sudo upsmonitor diag   (trimiteți fișierul creat la TED Electric)"
 say "  Dezinstalare:                 sudo bash $here/dezinstaleaza.sh"
 say ""

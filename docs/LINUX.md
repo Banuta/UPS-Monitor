@@ -28,7 +28,15 @@ Nu trebuie instalat .NET: pachetul conține tot.
 
 ## Utilizare
 
+**Fereastra UPS Monitor**: meniul de aplicații → „UPS Monitor” (categoria Sistem), sau comanda `upsmonitor gui`.
+Are aceleași informații ca fereastra de pe Windows: UPS-urile conectate, acumulatorul, fluxul de energie, alarmele,
+graficele din ultimele 16 minute, comenzile către UPS, detaliile tehnice și jurnalul de evenimente.
+Fereastra este o pagină servită de serviciul UPS Monitor numai pentru acest calculator, la adresa
+http://127.0.0.1:8484 (se poate deschide în orice browser de pe acest PC; din rețea nu este accesibilă).
+Portul se poate schimba cu variabila `UPSMONITOR_PORT` în serviciu (`sudo systemctl edit upsmonitor`).
+
 ```
+upsmonitor gui               # deschide fereastra
 upsmonitor status            # starea UPS-urilor (merge și fără sudo)
 upsmonitor status --watch    # actualizare continuă, la 3 secunde
 upsmonitor command test      # comandă către UPS (cere confirmare): beeper | test | intretinere | anulare

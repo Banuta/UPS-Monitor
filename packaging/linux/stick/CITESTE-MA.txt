@@ -24,7 +24,11 @@ apoi afișează starea UPS-ului.
 
 DUPĂ INSTALARE
 --------------
-  upsmonitor status            starea UPS-ului
+  FEREASTRA: meniul de aplicații → „UPS Monitor”
+  (sau în terminal: upsmonitor gui; adresa în browser: http://127.0.0.1:8484)
+  Fereastra se deschide singură la sfârșitul instalării.
+
+  upsmonitor status            starea UPS-ului în terminal
   upsmonitor status --watch    starea, actualizată continuu (Ctrl+C pentru ieșire)
   sudo upsmonitor diag         dacă UPS-ul nu apare: creează un fișier .tar.gz
                                pe care îl trimiteți la TED Electric

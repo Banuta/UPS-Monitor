@@ -31,6 +31,10 @@ for arch in "${archs[@]}"; do
     ln -sf /opt/upsmonitor/upsmonitor "$stage/usr/bin/upsmonitor"
     install -m 644 "$root/packaging/linux/upsmonitor.service" "$stage/lib/systemd/system/upsmonitor.service"
     install -m 644 "$root/docs/LINUX.md" "$stage/usr/share/doc/upsmonitor/LINUX.md"
+    # Window: applications-menu entry "UPS Monitor" (runs "upsmonitor gui") + icon
+    install -D -m 644 "$root/packaging/linux/upsmonitor.desktop" "$stage/usr/share/applications/upsmonitor.desktop"
+    install -D -m 644 "$root/packaging/linux/upsmonitor.png" "$stage/usr/share/icons/hicolor/256x256/apps/upsmonitor.png"
+    install -D -m 644 "$root/packaging/linux/upsmonitor.png" "$stage/usr/share/pixmaps/upsmonitor.png"
     for f in postinst prerm postrm; do install -m 755 "$root/packaging/linux/debian/$f" "$stage/DEBIAN/$f"; done
     size="$(du -sk --exclude=DEBIAN "$stage" | cut -f1)"
     sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$arch/" -e "s/@SIZE@/$size/" \
@@ -43,6 +47,8 @@ for arch in "${archs[@]}"; do
     cp -a "$app/." "$gen/"
     install -m 644 "$root/packaging/linux/upsmonitor.service" "$gen/upsmonitor.service"
     install -m 644 "$root/docs/LINUX.md" "$gen/LINUX.md"
+    install -m 644 "$root/packaging/linux/upsmonitor.desktop" "$gen/upsmonitor.desktop"
+    install -m 644 "$root/packaging/linux/upsmonitor.png" "$gen/upsmonitor.png"
     tar -C "$out/gen-$arch" --owner=0 --group=0 -czf "$out/upsmonitor-${version}-linux-${arch}.tar.gz" upsmonitor
     rm -rf "$out/gen-$arch"
     rm -rf "$stage"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=UPS Monitor
+GenericName=Monitorizare UPS
+Comment=Starea surselor UPS (TED Electric)
+Exec=upsmonitor gui
+Icon=upsmonitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=UPS;baterie;battery;power;

@@ -49,6 +49,8 @@ public sealed class RichcommHidUart : IAsyncDisposable
 
     internal static byte[] BuildReport(int reportLength, ReadOnlySpan<byte> payload)
     {
+        if (reportLength < payload.Length + 1)
+            throw new IOException($"Lungimea raportului USB nu este cunoscută sau e prea mică ({reportLength} octeți): descriptorul HID nu a putut fi citit.");
         var report = new byte[reportLength];
         RandomNumberGenerator.Fill(report.AsSpan(1));   // random padding (see class remarks)
         report[0] = 0x00;                               // report ID

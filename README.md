@@ -17,9 +17,9 @@ inclusiv Raspberry Pi)**. Înlocuiește PowerManager II (Richcomm). Pentru Linux
 | `src/UpsMonitor.Core` | (Windows + Linux) USB HID – Windows prin hid.dll, Linux prin hidraw/usbfs (`Hid/Linux`) –, transporturi (Richcomm UART, descriptori text), protocoale (Megatec, HID Power Device), detectare automată, profiluri, motor, jurnal, politica de oprire |
 | `src/UpsMonitor.Service` | serviciul Windows `UpsMonitor` (rulează fără utilizator logat, servește interfața prin named pipe) |
 | `src/UpsMonitor.Tray` | iconița din bara de sistem + fereastra cu UPS-urile; fără serviciu rulează singură („mod local”) |
-| `src/UpsMonitor.Cli` | `upsmon` (Windows) / `upsmonitor` (Linux) – stare, comenzi, scanare, detectare, rapoarte de diagnostic; pe Linux și serviciul (`upsmonitor daemon`) |
+| `src/UpsMonitor.Cli` | `upsmon` (Windows) / `upsmonitor` (Linux) – stare, comenzi, scanare, detectare, rapoarte de diagnostic; pe Linux și serviciul (`upsmonitor daemon`), care servește și fereastra (`upsmonitor gui`, pagina locală http://127.0.0.1:8484, `Web/`) |
 | `packaging/linux` | serviciul systemd și fișierele pachetului `.deb` |
-| `tests/UpsMonitor.Core.Tests` | 141 de teste automate (rulează pe Windows și pe Linux) |
+| `tests/UpsMonitor.Core.Tests` | 144 de teste automate (rulează pe Windows și pe Linux) |
 | `docs/` | protocoale, inventarul pachetului original, modele confirmate, adăugarea modelelor |
 | `prototype-python/` | prototipul și uneltele de investigare folosite la descifrarea protocoalelor |
 

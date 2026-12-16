@@ -13,6 +13,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Web\index.html" LogicalName="UpsMonitor.Cli.Web.index.html" />
+    <EmbeddedResource Include="..\UpsMonitor.Tray\Assets\logo-ted.png" LogicalName="UpsMonitor.Cli.Web.logo-ted.png" Link="Web\logo-ted.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="UpsMonitor.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\UpsMonitor.Core\UpsMonitor.Core.csproj" />
   </ItemGroup>
 

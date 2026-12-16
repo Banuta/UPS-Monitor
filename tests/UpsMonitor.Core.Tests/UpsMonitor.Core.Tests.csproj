@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\UpsMonitor.Core\UpsMonitor.Core.csproj" />
+    <ProjectReference Include="..\..\src\UpsMonitor.Cli\UpsMonitor.Cli.csproj" />
   </ItemGroup>
 
   <ItemGroup>
